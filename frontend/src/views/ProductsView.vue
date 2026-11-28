@@ -36,7 +36,7 @@
     <!-- ── KPI strip — clickable scope filters ── -->
     <div class="pi-kpi-row" data-guide="inventory-overview">
       <!-- Total products -->
-      <button type="button" class="pi-kpi" :class="{ 'pi-kpi-sel': !filters.scopeStatus }" @click="setScopeFilter('')">
+      <button type="button" class="pi-kpi" :aria-pressed="!filters.scopeStatus" :class="{ 'pi-kpi-sel': !filters.scopeStatus }" @click="setScopeFilter('')">
         <div class="pi-kpi-head">
           <span>Total products</span>
           <span class="pi-kpi-ic">
@@ -50,7 +50,7 @@
       </button>
 
       <!-- In scope -->
-      <button type="button" class="pi-kpi pi-kpi-ok" :class="{ 'pi-kpi-sel': filters.scopeStatus === 'in_scope' }" @click="setScopeFilter('in_scope')">
+      <button type="button" class="pi-kpi pi-kpi-ok" :aria-pressed="filters.scopeStatus === 'in_scope'" :class="{ 'pi-kpi-sel': filters.scopeStatus === 'in_scope' }" @click="setScopeFilter('in_scope')">
         <div class="pi-kpi-head">
           <span>In scope</span>
           <span class="pi-kpi-ic">
@@ -64,7 +64,7 @@
       </button>
 
       <!-- Out of scope -->
-      <button type="button" class="pi-kpi" :class="{ 'pi-kpi-sel': filters.scopeStatus === 'out_of_scope' }" @click="setScopeFilter('out_of_scope')">
+      <button type="button" class="pi-kpi" :aria-pressed="filters.scopeStatus === 'out_of_scope'" :class="{ 'pi-kpi-sel': filters.scopeStatus === 'out_of_scope' }" @click="setScopeFilter('out_of_scope')">
         <div class="pi-kpi-head">
           <span>Out of scope</span>
           <span class="pi-kpi-ic">
@@ -76,7 +76,7 @@
         <div class="pi-kpi-val">{{ outOfScopeCount }}</div>
         <div class="pi-kpi-foot">
           <span v-if="unsignedOutOfScopeCount > 0" class="pi-pill pi-pill-warn"><span class="pi-pd"></span>{{ unsignedOutOfScopeCount }} unsigned</span>
-          <span v-else class="pi-muted">justified &amp; signed</span>
+          <span v-else class="pi-muted">{{ outOfScopeCount ? 'Justified & signed' : 'No exclusions recorded' }}</span>
         </div>
       </button>
 
@@ -123,7 +123,7 @@
         <svg class="pi-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
         </svg>
-        <input v-model.trim="filters.search" placeholder="Search by product code, name, manufacturer…" />
+        <input v-model.trim="filters.search" type="search" aria-label="Search products" placeholder="Search products, codes or manufacturers…" />
       </div>
 
       <!-- Filters popover trigger -->
@@ -134,6 +134,8 @@
           class="pi-tbtn"
           :class="{ 'pi-tbtn-active': activeFilterCount > 0 }"
           :aria-expanded="showFilterMenu"
+          aria-controls="inventory-filters"
+          @keydown.esc="showFilterMenu = false"
           @click="showFilterMenu = !showFilterMenu"
         >
           <svg class="pi-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -148,7 +150,7 @@
 
         <!-- Popover menu -->
         <div v-if="showFilterMenu" class="pi-pop-backdrop" @click="showFilterMenu = false"></div>
-        <div v-if="showFilterMenu" class="pi-pop-menu" role="dialog" aria-label="Filters">
+        <div v-if="showFilterMenu" id="inventory-filters" class="pi-pop-menu" role="dialog" aria-label="Filters" @keydown.esc.stop="showFilterMenu = false">
           <div class="pi-pop-head">
             <span>Filters</span>
             <button v-if="activeFilterCount > 0" type="button" class="pi-pop-clear" @click="resetFilters">Clear all</button>
@@ -262,6 +264,7 @@
         :key="chip.key"
         type="button"
         class="pi-chip"
+        :aria-label="`Remove ${chip.label} filter: ${chip.value}`"
         @click="chip.clear()"
       >
         <span class="pi-chip-k">{{ chip.label }}:</span>
@@ -400,12 +403,12 @@
       <div class="pi-panel-head" data-guide="inventory-table">
         <h3 class="pi-panel-title">
           Inventory
-          <span class="pi-count-pill">{{ filteredProducts.length }} results</span>
+          <span class="pi-count-pill" role="status">{{ isLoading ? 'Loading…' : `${filteredProducts.length} results` }}</span>
         </h3>
       </div>
 
       <!-- States -->
-      <div v-if="errorMessage" class="pi-state pi-state-err">{{ errorMessage }}</div>
+      <div v-if="errorMessage" class="pi-state pi-state-err" role="alert"><p>{{ errorMessage }}</p><AppButton @click="loadProducts">Try again</AppButton></div>
 
       <!-- Skeleton loader — mirrors the table shape so the layout doesn't jump. -->
       <div v-else-if="isLoading" class="pi-skel-wrap" aria-hidden="true">
@@ -444,11 +447,10 @@
       </div>
 
       <div v-else class="pi-table-wrap">
-        <table class="pi-table">
+        <table class="pi-table" aria-label="Product inventory">
           <thead>
             <tr>
               <th>Product</th>
-              <th>Code</th>
               <th>Type</th>
               <th>Class</th>
               <th>Scope</th>
@@ -456,7 +458,7 @@
               <th>Route</th>
               <th>Flags</th>
               <th>Support</th>
-              <th></th>
+              <th><span class="pi-sr-only">Details</span></th>
             </tr>
           </thead>
           <tbody>
@@ -476,32 +478,32 @@
                     :class="{ 'pi-prod-mark-danger': product.current_classification === 'critical' }"
                   >{{ productInitials(product.name) }}</div>
                   <div>
-                    <div class="pi-prod-name">{{ product.name }}</div>
+                    <button type="button" class="pi-prod-name pi-product-link" :aria-label="`View ${product.name}, ${product.product_code}`" @click.stop="onInventoryRowClick(product.id)">{{ product.name }}</button>
+                    <div class="pi-prod-code pi-mono">{{ product.product_code }}</div>
                     <div class="pi-prod-sub">{{ product.manufacturer_name }}</div>
                   </div>
                 </div>
               </td>
-              <td><span class="pi-mono">{{ product.product_code }}</span></td>
               <!-- Typed CRA product classification -->
-              <td>
+              <td data-label="Type">
                 <span class="pi-pill" :class="productTypePillClass(product.product_type_class)">
                   {{ formatProductType(product.product_type_class) }}
                 </span>
               </td>
               <!-- Classification -->
-              <td>
+              <td data-label="Class">
                 <span class="pi-pill" :class="classificationPillClass(product.current_classification)">
                   <span class="pi-pd"></span>{{ formatClassification(product.current_classification) }}
                 </span>
               </td>
               <!-- Scope -->
-              <td>
+              <td data-label="Scope">
                 <span class="pi-pill" :class="scopePillClass(product.scope_status)">
                   <span class="pi-pd"></span>{{ formatScopeStatus(product.scope_status) }}
                 </span>
               </td>
               <!-- Obligation — derived from scope + lifecycle (not an independent axis) -->
-              <td>
+              <td data-label="Obligation">
                 <span
                   class="pi-pill"
                   :class="obligationView(product.scope_status, product.lifecycle_status).pillClass"
@@ -511,13 +513,13 @@
                 </span>
               </td>
               <!-- Conformity route -->
-              <td>
+              <td data-label="Route">
                 <span class="pi-pill" :class="conformityRoutePillClass(product.conformity_route)">
                   {{ formatConformityRoute(product.conformity_route) }}
                 </span>
               </td>
               <!-- Flags -->
-              <td>
+              <td data-label="Flags">
                 <div class="pi-flags">
                   <span
                     v-for="flag in productFlags(product)"
@@ -530,7 +532,7 @@
                 </div>
               </td>
               <!-- Support period -->
-              <td>
+              <td data-label="Support">
                 <template v-if="supportByProductId[product.id]">
                   <span class="pi-pill" :class="supportPillClass(getSupportStatus(product.id))">
                     <span class="pi-pd"></span>{{ formatSupportStatus(getSupportStatus(product.id)) }}
@@ -588,12 +590,12 @@
     <!-- ── Right-side detail drawer ── -->
     <Teleport to="body">
       <div v-if="drawerProductId" class="pi-drawer-scrim" @click="closeDrawer"></div>
-      <aside v-if="drawerProductId" class="pi-drawer" role="dialog" aria-modal="true" aria-label="Product detail">
+      <aside v-if="drawerProductId" class="pi-drawer" role="dialog" aria-modal="true" aria-labelledby="pi-drawer-title" tabindex="-1" @keydown.esc="closeDrawer">
         <!-- Drawer header -->
         <div class="pi-drawer-head">
           <div class="pi-drawer-head-main">
             <span class="pi-mono pi-drawer-code">{{ drawerProduct?.product_code ?? '' }}</span>
-            <h3 class="pi-drawer-title">{{ drawerProduct?.name ?? 'Loading…' }}</h3>
+            <h3 id="pi-drawer-title" class="pi-drawer-title">{{ drawerProduct?.name ?? 'Loading…' }}</h3>
             <div v-if="drawerProduct" class="pi-drawer-badges">
               <span class="pi-pill" :class="scopePillClass(drawerProduct.scope_status)">
                 <span class="pi-pd"></span>{{ formatScopeStatus(drawerProduct.scope_status) }}
@@ -615,8 +617,8 @@
 
         <!-- Drawer body -->
         <div class="pi-drawer-body">
-          <div v-if="drawerLoading" class="pi-state">Loading product…</div>
-          <div v-else-if="drawerError" class="pi-state pi-state-err">{{ drawerError }}</div>
+          <div v-if="drawerLoading" class="pi-state" role="status">Loading product…</div>
+          <div v-else-if="drawerError" class="pi-state pi-state-err" role="alert"><p>{{ drawerError }}</p><AppButton @click="openDrawer(drawerProductId!)">Try again</AppButton></div>
 
           <template v-else-if="drawerProduct">
             <!-- Flags -->
@@ -635,8 +637,8 @@
             <section class="pi-drawer-sec">
               <h4 class="pi-drawer-sec-title">Product attributes</h4>
               <dl class="pi-kv">
-                <div class="pi-kv-row"><dt>Manufacturer</dt><dd>{{ drawerProduct.manufacturer_name }}</dd></div>
-                <div class="pi-kv-row"><dt>Product type</dt><dd>{{ drawerProduct.product_type }}</dd></div>
+                <div class="pi-kv-row"><dt>Manufacturer</dt><dd><ExpandableText :text="drawerProduct.manufacturer_name" label="Manufacturer" /></dd></div>
+                <div class="pi-kv-row"><dt>Product type</dt><dd><ExpandableText :text="drawerProduct.product_type" label="Product type" /></dd></div>
                 <div class="pi-kv-row"><dt>CRA type</dt><dd>{{ formatProductType(drawerProduct.product_type_class) }}</dd></div>
                 <div class="pi-kv-row"><dt>Lifecycle</dt><dd :title="lifecycleHint(drawerProduct.lifecycle_status)">{{ formatLifecycle(drawerProduct.lifecycle_status) }}</dd></div>
                 <div class="pi-kv-row">
@@ -651,7 +653,8 @@
                 </div>
                 <div class="pi-kv-row"><dt>Conformity route</dt><dd>{{ formatConformityRoute(drawerProduct.conformity_route) }}</dd></div>
                 <div class="pi-kv-row"><dt>Placed on market</dt><dd>{{ formatDate(drawerProduct.first_placed_on_market_date) }}</dd></div>
-                <div class="pi-kv-row"><dt>Intended use</dt><dd class="pi-kv-long">{{ drawerProduct.intended_use }}</dd></div>
+                <div v-if="drawerProduct.description" class="pi-kv-row pi-kv-row-long"><dt>Description</dt><dd><ExpandableText :text="drawerProduct.description" label="Description" /></dd></div>
+                <div class="pi-kv-row pi-kv-row-long"><dt>Intended use</dt><dd><ExpandableText :text="drawerProduct.intended_use" label="Intended use" /></dd></div>
               </dl>
             </section>
 
@@ -669,8 +672,8 @@
                 </template>
                 <template v-else>
                   <dl class="pi-kv">
-                    <div v-if="drawerProduct.out_of_scope_justification" class="pi-kv-row">
-                      <dt>Justification</dt><dd class="pi-kv-long">{{ drawerProduct.out_of_scope_justification }}</dd>
+                    <div v-if="drawerProduct.out_of_scope_justification" class="pi-kv-row pi-kv-row-long">
+                      <dt>Justification</dt><dd><ExpandableText :text="drawerProduct.out_of_scope_justification" label="Justification" /></dd>
                     </div>
                     <div class="pi-kv-row">
                       <dt>Decided by</dt>
@@ -696,8 +699,8 @@
               <dl class="pi-kv">
                 <div class="pi-kv-row"><dt>Sold as a product</dt><dd>{{ formatBool(drawerProduct.system_profile_json.sold_as_product) }}</dd></div>
                 <div class="pi-kv-row"><dt>Marketed as a product</dt><dd>{{ formatBool(drawerProduct.system_profile_json.marketed_as_product) }}</dd></div>
-                <div class="pi-kv-row"><dt>Who integrates</dt><dd>{{ drawerProduct.system_profile_json.who_integrates_system ?? '—' }}</dd></div>
-                <div class="pi-kv-row"><dt>Core combination</dt><dd class="pi-kv-long">{{ drawerProduct.system_profile_json.core_minimum_products_combination ?? '—' }}</dd></div>
+                <div class="pi-kv-row"><dt>Who integrates</dt><dd><ExpandableText :text="drawerProduct.system_profile_json.who_integrates_system ?? '—'" label="Who integrates" /></dd></div>
+                <div class="pi-kv-row pi-kv-row-long"><dt>Core combination</dt><dd><ExpandableText :text="drawerProduct.system_profile_json.core_minimum_products_combination ?? '—'" label="Core combination" /></dd></div>
               </dl>
             </section>
 
@@ -705,10 +708,10 @@
             <section v-if="drawerProduct.tailor_made_terms_json" class="pi-drawer-sec">
               <h4 class="pi-drawer-sec-title">Tailor-made terms <span class="pi-sec-note">· custom B2B contract</span></h4>
               <dl class="pi-kv">
-                <div class="pi-kv-row"><dt>Specific user</dt><dd>{{ drawerProduct.tailor_made_terms_json.specific_user ?? '—' }}</dd></div>
-                <div class="pi-kv-row"><dt>Support period</dt><dd>{{ drawerProduct.tailor_made_terms_json.customized_support_period ?? '—' }}</dd></div>
-                <div class="pi-kv-row"><dt>Security config</dt><dd class="pi-kv-long">{{ drawerProduct.tailor_made_terms_json.customized_security_config ?? '—' }}</dd></div>
-                <div class="pi-kv-row"><dt>Agreement</dt><dd class="pi-kv-long">{{ drawerProduct.tailor_made_terms_json.agreement_via_contractual_terms ?? '—' }}</dd></div>
+                <div class="pi-kv-row"><dt>Specific user</dt><dd><ExpandableText :text="drawerProduct.tailor_made_terms_json.specific_user ?? '—'" label="Specific user" /></dd></div>
+                <div class="pi-kv-row"><dt>Support period</dt><dd><ExpandableText :text="drawerProduct.tailor_made_terms_json.customized_support_period ?? '—'" label="Support period" /></dd></div>
+                <div class="pi-kv-row pi-kv-row-long"><dt>Security config</dt><dd><ExpandableText :text="drawerProduct.tailor_made_terms_json.customized_security_config ?? '—'" label="Security config" /></dd></div>
+                <div class="pi-kv-row pi-kv-row-long"><dt>Agreement</dt><dd><ExpandableText :text="drawerProduct.tailor_made_terms_json.agreement_via_contractual_terms ?? '—'" label="Agreement" /></dd></div>
               </dl>
             </section>
 
@@ -821,6 +824,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 
+import ExpandableText from "@/components/ExpandableText.vue";
 import AppButton from "@/components/AppButton.vue";
 import { productService } from "@/services/product-service";
 import { supportPeriodService } from "@/services/support-period-service";
@@ -1333,6 +1337,8 @@ async function openDrawer(productId: string): Promise<void> {
   drawerError.value = "";
   drawerLoading.value = true;
   resetDeleteConfirm();
+  await nextTick();
+  document.querySelector<HTMLButtonElement>(".pi-drawer-close")?.focus();
   try {
     drawerProduct.value = await productService.get(productId);
   } catch (error) {
@@ -2113,12 +2119,40 @@ button.pi-kpi:hover { border-color: var(--color-border-strong); }
   width: 15px;
   height: 15px;
   color: var(--color-text-muted);
-  opacity: 0;
+  opacity: 0.6;
   transition: opacity 0.1s, transform 0.1s;
 }
 .pi-row:hover .pi-row-chev { opacity: 1; }
 .pi-row-active td { background: var(--color-surface-elevated) !important; }
 .pi-row-active .pi-row-chev { opacity: 1; color: var(--color-primary); }
+
+.pi-product-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.pi-product-link:hover { color: var(--color-primary); text-decoration: underline; }
+.pi-prod-code { margin-top: 4px; overflow-wrap: anywhere; }
+.pi-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pi-page :is(button, input, select, textarea):focus-visible, .pi-fpill-wrap:focus-within { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.pi-prod-name { white-space: normal; overflow-wrap: anywhere; }
+.pi-prod-cell > div:last-child { min-width: 0; }
+.pi-filter-search:focus-within { border-color: var(--color-primary); }
+@media (max-width: 800px) {
+  .pi-head-actions { flex-wrap: wrap; }
+  .pi-kpi { padding: 12px; min-width: 0; }
+  .pi-kpi-row > :last-child { grid-column: 1 / -1; }
+  .pi-toolbar { flex-wrap: wrap; }
+  .pi-filter-search { flex-basis: 100%; min-width: 0; }
+  .pi-pop-menu { width: min(260px, calc(100vw - 80px)); }
+  .pi-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pi-table, .pi-table tbody { display: block; }
+  .pi-table tbody { padding: 12px; }
+  .pi-table .pi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
+  .pi-table .pi-row:last-child { margin-bottom: 0; }
+  .pi-table tbody td { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-bottom: 0; min-width: 0; }
+  .pi-table tbody td:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--color-border); padding: 14px 12px; }
+  .pi-table td[data-label]::before { content: attr(data-label); font-size: 11px; color: var(--color-text-muted); }
+  .pi-table .pi-action-cell { display: none; }
+  .pi-prod-sub { max-width: none; white-space: normal; }
+  .pi-pill { white-space: normal; }
+}
 
 /* ─── Create form panel ──────────────────────────── */
 .pi-form-panel { padding: 18px; }
@@ -2222,7 +2256,7 @@ button.pi-kpi:hover { border-color: var(--color-border-strong); }
   .pi-kpi-row { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 800px) {
-  .pi-kpi-row { grid-template-columns: 1fr; }
+  .pi-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pi-form-grid { grid-template-columns: 1fr; }
   .pi-field-span2 { grid-column: span 1; }
 }
@@ -2267,9 +2301,9 @@ button.pi-kpi:hover { border-color: var(--color-border-strong); }
   position: fixed;
   top: 0;
   right: 0;
-  height: 100vh;
-  width: 540px;
-  max-width: 92vw;
+  height: 100dvh;
+  width: 580px;
+  max-width: 100vw;
   z-index: 1001;
   background: var(--color-surface);
   border-left: 1px solid var(--color-border);
@@ -2362,12 +2396,12 @@ button.pi-kpi:hover { border-color: var(--color-border-strong); }
 .pi-flag-line .pi-flag { flex-shrink: 0; }
 .pi-flag-txt { font-size: 12.5px; color: var(--color-text); line-height: 1.35; }
 
-.pi-drawer-sec { display: flex; flex-direction: column; gap: 10px; }
+.pi-drawer-sec { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--color-border); border-radius: 12px; padding: 14px 16px; }
 .pi-drawer-sec-title {
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-text-muted);
 }
@@ -2385,8 +2419,17 @@ button.pi-kpi:hover { border-color: var(--color-border-strong); }
 }
 .pi-kv-row:last-child { border-bottom: none; }
 .pi-kv-row dt { margin: 0; color: var(--color-text-muted); font-size: 12px; }
-.pi-kv-row dd { margin: 0; color: var(--color-text); }
+.pi-kv-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--color-text); }
+.pi-kv-row-long { grid-template-columns: 1fr; gap: 5px; padding: 12px 0; }
 .pi-kv-long { line-height: 1.5; }
+@media (max-width: 480px) {
+  .pi-drawer-body { padding: 14px; gap: 14px; }
+  .pi-drawer-head { padding: 16px; }
+  .pi-drawer-foot { padding: 12px 14px; flex-wrap: wrap; }
+  .pi-kv-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .pi-drawer-title { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) { .pi-drawer, .pi-drawer-scrim { animation: none; } }
 
 .pi-scope-box { border-radius: 10px; padding: 4px 14px; }
 .pi-scope-box-in { background: var(--color-success-bg); }

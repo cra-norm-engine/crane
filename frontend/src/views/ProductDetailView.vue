@@ -6,7 +6,7 @@
   See <https://www.gnu.org/licenses/>.
 -->
 <template>
-  <section class="page">
+  <section class="page pd-workspace-page">
 
     <!-- ── Page-level feedback banners ─────────────────── -->
     <div v-if="errorMessage" class="feedback-banner feedback-banner-danger" role="alert">
@@ -26,6 +26,8 @@
     </div>
 
     <template v-else-if="product">
+
+      <RouterLink :to="{ name: 'products' }" class="pd-back">← Product inventory</RouterLink>
 
       <!-- ── Product identity header ───────────────────── -->
       <header class="pd-head">
@@ -60,14 +62,6 @@
             >
               {{ obligationLabel(product.scope_status, product.lifecycle_status) }}
             </span>
-            <span class="meta-chip">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
-              {{ product.product_type }}
-            </span>
-            <span class="meta-chip">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/></svg>
-              {{ product.manufacturer_name }}
-            </span>
           </div>
         </div>
 
@@ -89,8 +83,21 @@
         </div>
       </header>
 
+      <nav class="pd-section-nav" aria-label="Product sections">
+        <button v-for="section in workspaceSections" :key="section.id" type="button"
+          :aria-current="activeSection === section.id ? 'page' : undefined"
+          :class="{ selected: activeSection === section.id }" @click="activeSection = section.id">
+          {{ section.label }}
+          <span v-if="section.id === 'releases'" class="pd-nav-count">{{ product.releases.length }}</span>
+        </button>
+      </nav>
+      <div class="pd-section-intro" aria-live="polite">
+        <h2>{{ currentWorkspaceSection.label }}</h2>
+        <p>{{ currentWorkspaceSection.description }}</p>
+      </div>
+
       <!-- ── Stats bar ───────────────────────────────────── -->
-      <div class="stats-grid" data-guide="product-status">
+      <div v-show="activeSection === 'overview'" class="stats-grid" data-guide="product-status" data-workspace-section="overview">
         <article class="card stat-card">
           <span class="stat-label">Product code</span>
           <strong class="stat-value stat-value-code">{{ product.product_code }}</strong>
@@ -127,16 +134,16 @@
         </article>
       </div>
 
-      <div data-guide="related-tasks"><RelatedTasksPanel :product-id="props.productId" /></div>
+      <div v-show="activeSection === 'tasks'" data-workspace-section="tasks" data-guide="related-tasks"><RelatedTasksPanel :product-id="props.productId" /></div>
 
-      <section v-if="authStore.hasPermission('supplier_assessment_read')" id="supply-chain" class="card supply-chain-card">
+      <section v-if="authStore.hasPermission('supplier_assessment_read')" v-show="activeSection === 'connections'" data-workspace-section="connections" id="supply-chain" class="card supply-chain-card">
         <div class="section-header"><div><h2 class="section-title" data-guide="supply-chain">Supply-chain traceability</h2><p class="muted section-sub">Suppliers and third-party components included across this product's releases.</p></div><RouterLink :to="{name:'supplier-assurance'}" class="btn btn-secondary btn-compact">Open supplier assurance</RouterLink></div>
         <div v-if="!productTraceability.length" class="muted">No supplied components are linked to this product.</div>
         <div v-else class="supply-chain-list"><div v-for="row in productTraceability" :key="row.id" class="supply-chain-row"><div><RouterLink :to="{name:'supplier-assurance',query:{supplierId:row.supplier_id,tab:'traceability'}}" class="supply-chain-supplier">{{ row.supplier_name }}</RouterLink><RouterLink :to="{name:'third-party-component-detail',params:{componentId:row.component_id}}"><strong>{{ row.component_name }} {{ row.component_version||'' }}</strong></RouterLink></div><div><RouterLink :to="{name:'release-gate',params:{releaseId:row.product_release_id}}">{{ row.release_version }}</RouterLink><span>{{ row.is_direct?'Direct':'Transitive' }} · {{ row.criticality }} criticality</span></div><div><span>{{ row.sbom_file_name||'Manual link' }}</span><RouterLink v-if="row.assessment_id" :to="{name:'supplier-assessment-detail',params:{assessmentId:row.assessment_id}}" :class="{'trace-gap':row.reassessment_required}">{{ row.reassessment_required?'Reassessment required':formatReleaseStatus(row.assessment_status||'') }}</RouterLink><span v-else class="trace-gap">Assessment missing</span><span :class="{'trace-gap':row.component_support_severity==='critical'||row.component_support_severity==='high'}">{{ formatReleaseStatus(row.component_support_status) }}<template v-if="row.component_support_end_date"> · component EOS {{ formatDate(row.component_support_end_date) }}</template><template v-if="row.support_gap_days"> · {{ row.support_gap_days }} day support gap</template></span></div></div></div>
       </section>
 
       <!-- ── Two-column workspace ──────────────────────── -->
-      <div class="workspace">
+      <div class="workspace" :class="`workspace-${activeSection}`">
 
         <!-- ╔══════════════════════════════════════════════╗
              ║  Main column                                 ║
@@ -144,7 +151,7 @@
         <main class="main-column">
 
           <!-- Product information — read-only; edit opens AppModal -->
-          <section class="card">
+          <section v-show="activeSection === 'overview'" data-workspace-section="overview" class="card">
             <div class="section-header">
               <div>
                 <h2 class="section-title" data-guide="product-information">Product information</h2>
@@ -167,12 +174,12 @@
               <!-- ── Short metadata — 2-column pairing ── -->
               <div class="info-item">
                 <span class="detail-label">Manufacturer</span>
-                <span class="info-value">{{ product.manufacturer_name }}</span>
+                <ExpandableText :text="product.manufacturer_name" label="Product information" />
               </div>
 
               <div class="info-item">
                 <span class="detail-label">Type</span>
-                <span class="info-value">{{ product.product_type }}</span>
+                <ExpandableText :text="product.product_type" label="Product information" />
               </div>
 
               <div class="info-item">
@@ -231,18 +238,18 @@
               <!-- ── Prose fields — full width ── -->
               <div class="info-item info-item-span-2">
                 <span class="detail-label">Description</span>
-                <span class="info-value">{{ product.description || "No description provided." }}</span>
+                <ExpandableText :text="product.description || 'No description provided.'" label="Description" />
               </div>
 
               <div class="info-item info-item-span-2">
                 <span class="detail-label">Intended use</span>
-                <span class="info-value">{{ product.intended_use }}</span>
+                <ExpandableText :text="product.intended_use" label="Intended use" />
               </div>
 
               <!-- Phase 2 — out-of-scope decision provenance (audit-ready record) -->
               <div v-if="product.scope_status === 'out_of_scope'" class="info-item info-item-span-2 pd-scope-callout">
                 <span class="detail-label">Out-of-scope decision</span>
-                <p v-if="product.out_of_scope_justification" class="pd-scope-just">{{ product.out_of_scope_justification }}</p>
+                <ExpandableText v-if="product.out_of_scope_justification" :text="product.out_of_scope_justification" label="Scope justification" />
                 <div class="pd-scope-prov">
                   <span class="pd-scope-by">
                     Decided by <strong>{{ product.scope_decided_by_name || "—" }}</strong>
@@ -257,7 +264,7 @@
           </section>
 
           <!-- Phase 4 — System profile & tailor-made terms (shown only when set) -->
-          <section
+          <section v-show="activeSection === 'overview'" data-workspace-section="overview"
             v-if="product.system_profile_json || product.tailor_made_terms_json"
             class="card"
           >
@@ -283,11 +290,11 @@
                 </div>
                 <div class="info-item info-item-span-2">
                   <span class="detail-label">Who integrates the system</span>
-                  <span class="info-value">{{ product.system_profile_json.who_integrates_system || "—" }}</span>
+                  <ExpandableText :text="product.system_profile_json.who_integrates_system || '—'" label="Product information" />
                 </div>
                 <div class="info-item info-item-span-2">
                   <span class="detail-label">Core minimum combination</span>
-                  <span class="info-value">{{ product.system_profile_json.core_minimum_products_combination || "—" }}</span>
+                  <ExpandableText :text="product.system_profile_json.core_minimum_products_combination || '—'" label="Product information" />
                 </div>
               </template>
 
@@ -297,26 +304,26 @@
                 </div>
                 <div class="info-item">
                   <span class="detail-label">Specific user</span>
-                  <span class="info-value">{{ product.tailor_made_terms_json.specific_user || "—" }}</span>
+                  <ExpandableText :text="product.tailor_made_terms_json.specific_user || '—'" label="Product information" />
                 </div>
                 <div class="info-item">
                   <span class="detail-label">Customized support period</span>
-                  <span class="info-value">{{ product.tailor_made_terms_json.customized_support_period || "—" }}</span>
+                  <ExpandableText :text="product.tailor_made_terms_json.customized_support_period || '—'" label="Product information" />
                 </div>
                 <div class="info-item info-item-span-2">
                   <span class="detail-label">Customized security config</span>
-                  <span class="info-value">{{ product.tailor_made_terms_json.customized_security_config || "—" }}</span>
+                  <ExpandableText :text="product.tailor_made_terms_json.customized_security_config || '—'" label="Product information" />
                 </div>
                 <div class="info-item info-item-span-2">
                   <span class="detail-label">Agreement via contractual terms</span>
-                  <span class="info-value">{{ product.tailor_made_terms_json.agreement_via_contractual_terms || "—" }}</span>
+                  <ExpandableText :text="product.tailor_made_terms_json.agreement_via_contractual_terms || '—'" label="Product information" />
                 </div>
               </template>
             </div>
           </section>
 
           <!-- Releases — compact single-row list; new release opens AppModal -->
-          <section id="releases" class="card">
+          <section v-show="activeSection === 'releases'" data-workspace-section="releases" id="releases" class="card">
             <div class="section-header">
               <div>
                 <h2 class="section-title" data-guide="releases-head">Releases</h2>
@@ -437,7 +444,7 @@
           </section>
 
           <!-- Remote processing solutions — full CRUD + CRA Art. 3(2) evaluation -->
-          <section id="remote-processing" class="card">
+          <section v-show="activeSection === 'connections'" data-workspace-section="connections" id="remote-processing" class="card">
             <div class="section-header">
               <div>
                 <h2 class="section-title" data-guide="remote-processing">Remote processing solutions</h2>
@@ -507,7 +514,7 @@
           </section>
 
           <!-- Child products — table unchanged -->
-          <section class="card">
+          <section v-show="activeSection === 'connections'" data-workspace-section="connections" class="card">
             <div class="section-header">
               <div>
                 <h2 class="section-title" data-guide="child-products-head">Child products</h2>
@@ -561,7 +568,7 @@
         <aside class="side-column">
 
           <!-- Support period overview — per-release periods are set from the Releases table above -->
-          <section id="support-periods" class="card">
+          <section v-show="activeSection === 'releases'" data-workspace-section="releases" id="support-periods" class="card">
             <div class="section-header">
               <div>
                 <h2 class="section-title" data-guide="support-periods-head">Support periods</h2>
@@ -611,7 +618,7 @@
           </section>
 
           <!-- CRA scope wizard trigger card -->
-          <section id="cra-scope" class="card wizard-trigger-card">
+          <section v-show="activeSection === 'overview'" data-workspace-section="overview" id="cra-scope" class="card wizard-trigger-card">
             <div class="wizard-trigger-body" data-guide="cra-scope">
               <div class="wizard-trigger-icon" aria-hidden="true">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -646,7 +653,7 @@
           </section>
 
           <!-- Audit timeline — only visible when the user has audit_read permission -->
-          <div v-if="canViewAudit" data-guide="product-timeline">
+          <div v-if="canViewAudit" v-show="activeSection === 'activity'" data-workspace-section="activity" data-guide="product-timeline">
             <AuditTimeline
               title="Product timeline"
               eyebrow="Traceability"
@@ -1821,9 +1828,9 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
-import { useScrollToHash } from "@/composables/useScrollToHash";
+import { useRoute, useRouter } from "vue-router";
 
+import ExpandableText from "@/components/ExpandableText.vue";
 import AppButton from "@/components/AppButton.vue";
 import AppModal from "@/components/AppModal.vue";
 import AuditTimeline from "@/components/AuditTimeline.vue";
@@ -1865,12 +1872,30 @@ const props = defineProps<{
 const router    = useRouter();
 const authStore = useAuthStore();
 
-// Scroll to the deep-linked section (e.g. #support-periods) from the
-// Compliance Journey, once the async product data has rendered.
-useScrollToHash();
+const route = useRoute();
+const activeSection = ref('overview');
+const workspaceSections = computed(() => [
+  { id: 'overview', label: 'Overview', description: 'Product identity, scope decisions and CRA obligations.' },
+  { id: 'releases', label: 'Releases & support', description: 'Manage market versions, open release evidence and maintain support commitments.' },
+  { id: 'connections', label: 'Connections', description: 'Suppliers, remote services and child products connected to this product.' },
+  { id: 'tasks', label: 'Tasks', description: 'Assign and track the work needed for this product.' },
+  ...(authStore.hasPermission('audit_read') ? [{ id: 'activity', label: 'Activity', description: 'Review the history of product and compliance changes.' }] : []),
+]);
+const currentWorkspaceSection = computed(() => workspaceSections.value.find(section => section.id === activeSection.value) ?? workspaceSections.value[0]);
+watch(() => [props.productId, route.hash], () => {
+  const hash = route.hash;
+  activeSection.value = ['#releases', '#support-periods'].includes(hash) ? 'releases'
+    : ['#remote-processing', '#supply-chain'].includes(hash) ? 'connections' : 'overview';
+}, { immediate: true });
+
 
 /* ── Data refs ──────────────────────────────────────── */
 const product                      = ref<ProductDetailRead | null>(null);
+// Reveal and render the selected section before following a deep link.
+watch(() => [route.hash, product.value], async () => {
+  await nextTick();
+  if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView({ behavior: 'auto', block: 'start' });
+}, { flush: 'post' });
 const activeSupportPeriod          = ref<SupportPeriodRecordRead | null>(null);
 const allSupportPeriods            = ref<SupportPeriodRecordRead[]>([]);
 const supportHistoryCount          = ref(0);
@@ -2191,6 +2216,12 @@ function updateGuideSpotlight(): void {
       guideStep.value++;
       nextTick(updateGuideSpotlight);
     } else closeGuide();
+    return;
+  }
+  const section = el.closest<HTMLElement>('[data-workspace-section]')?.dataset.workspaceSection;
+  if (section && activeSection.value !== section) {
+    activeSection.value = section;
+    nextTick(updateGuideSpotlight);
     return;
   }
   el.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
@@ -3207,6 +3238,35 @@ onBeforeUnmount(() => {
 .page {
   display: grid;
   gap: 1rem;
+}
+
+/* Focused sections keep long workflows out of the overview. */
+.pd-workspace-page { min-width: 0; }
+.pd-back { justify-self: start; color: var(--color-text-muted); text-decoration: none; font-size: 13px; }
+.pd-back:hover { color: var(--color-primary); }
+.pd-section-nav { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--color-border); padding: 0 0 4px; }
+.pd-section-nav button { flex-shrink: 0; padding: 12px 16px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-muted); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; }
+.pd-section-nav button:hover { background: var(--color-surface-elevated); color: var(--color-text); }
+.pd-section-nav button.selected { color: var(--color-primary); background: var(--color-success-bg); box-shadow: inset 0 -2px var(--color-primary); }
+.pd-nav-count { margin-left: 6px; font-size: 11px; }
+.pd-section-intro h2 { margin: 4px 0; font-size: 18px; color: var(--color-text); }
+.pd-section-intro p { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+.pd-workspace-page .workspace { grid-template-columns: minmax(0, 1fr); }
+.pd-workspace-page .main-column, .pd-workspace-page .side-column { display: contents; }
+.pd-workspace-page .stats-grid { gap: 10px; }
+.pd-workspace-page .info-value { overflow-wrap: anywhere; }
+.pd-workspace-page .pd-title { overflow-wrap: anywhere; }
+.pd-workspace-page :is(button, a):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+@media (min-width: 1100px) {
+  .pd-workspace-page .workspace-overview { grid-template-columns: minmax(0, 1fr) 320px; }
+  .workspace-overview .main-column > section { grid-column: 1; }
+  .workspace-overview #cra-scope { grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 600px) {
+  .pd-section-nav button { padding: 10px 12px; }
+  .pd-workspace-page .pd-head { padding: 16px; gap: 12px; }
+  .pd-workspace-page .pd-actions { flex-wrap: wrap; }
+  .pd-workspace-page .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Subtle loading row while the first page load is in flight */
