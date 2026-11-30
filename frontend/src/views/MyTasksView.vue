@@ -77,21 +77,16 @@
     <div class="page-head" data-guide="head">
       <div>
         <h1 class="page-title">My Tasks</h1>
-        <p class="page-sub">Open items assigned to you or created by you, with completed-task history.</p>
+        <p class="page-sub">Plan your work, track progress, and keep deadlines in view.</p>
       </div>
       <div class="head-actions">
         <button class="hbtn mt-guide-trigger" type="button" @click="startGuide"><span aria-hidden="true">?</span> Guide</button>
         <div class="view-toggle" role="group" aria-label="Task layout">
-          <button class="hbtn" :class="{ 'view-active': viewMode === 'list' }" @click="viewMode = 'list'">List</button>
-          <button class="hbtn" :class="{ 'view-active': viewMode === 'board' }" @click="viewMode = 'board'">Board</button>
+          <button type="button" class="hbtn" :aria-pressed="viewMode === 'board'" :class="{ 'view-active': viewMode === 'board' }" @click="viewMode = 'board'">Board</button>
+          <button type="button" class="hbtn" :aria-pressed="viewMode === 'list'" :class="{ 'view-active': viewMode === 'list' }" @click="viewMode = 'list'">List</button>
         </div>
         <button class="hbtn hbtn-primary" data-guide="create" @click="openCreateModal">+ New task</button>
-        <template v-if="viewMode === 'board' && jiraConnections.length">
-          <select v-model="jiraBoardConnection" class="toolbar-select" aria-label="Jira board destination">
-            <option v-for="connection in jiraConnections" :key="connection.id" :value="connection.id">{{ connection.site_name }} · {{ connection.project_key }}</option>
-          </select>
-          <button class="hbtn" :disabled="jiraBoardBusy || !jiraBoardConnection" @click="syncBoard">{{ jiraBoardBusy ? 'Syncing…' : 'Sync board to Jira' }}</button>
-        </template>
+
         <button class="hbtn" :disabled="isLoading" @click="load">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" width="14" height="14" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 4v4h4"/><path d="M4 8a7 7 0 1 0 1.4-4.1"/>
@@ -102,13 +97,21 @@
     </div>
 
     <nav class="task-tabs" data-guide="tabs" aria-label="Task views">
-      <button v-for="tab in taskTabs" :key="tab.key" :data-guide="tab.key === 'completed' ? 'done' : undefined" :class="{ active: activeTab === tab.key }" @click="setTab(tab.key)">{{ tab.label }} <span>{{ tab.count }}</span></button>
+      <button v-for="tab in taskTabs" :key="tab.key" :data-guide="tab.key === 'completed' ? 'done' : undefined" :aria-current="activeTab === tab.key ? 'page' : undefined" :class="{ active: activeTab === tab.key }" @click="setTab(tab.key)">{{ tab.label }} <span>{{ tab.count }}</span></button>
     </nav>
 
+        <div class="jira-board-tools" v-if="viewMode === 'board' && jiraConnections.length">
+          <span class="jira-tools-label">Jira integration</span>
+          <select v-model="jiraBoardConnection" class="toolbar-select" aria-label="Jira board destination">
+            <option v-for="connection in jiraConnections" :key="connection.id" :value="connection.id">{{ connection.site_name }} · {{ connection.project_key }}</option>
+          </select>
+          <button class="hbtn" :disabled="jiraBoardBusy || !jiraBoardConnection" @click="syncBoard">{{ jiraBoardBusy ? 'Syncing…' : 'Sync board to Jira' }}</button>
+        </div>
+
     <!-- ── Error ──────────────────────────────────────────────────────────── -->
-    <div v-if="loadError" class="hub-error">
+    <div v-if="loadError" class="hub-error" role="alert">
       <svg viewBox="0 0 20 20" fill="currentColor" width="15" height="15"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" clip-rule="evenodd"/></svg>
-      {{ loadError }}
+      <span>{{ loadError }}</span><button type="button" class="hbtn" :disabled="isLoading" @click="load">Try again</button>
     </div>
 
     <!-- ── Summary filter cards ───────────────────────────────────────────── -->
@@ -119,7 +122,7 @@
         type="button"
         class="sum-card"
         :class="[overdueCount === 0 ? 'sum-overdue-ok' : 'sum-overdue', activeFilter === 'overdue' ? 'sum-active' : '']"
-        @click="toggleFilter('overdue')"
+        :aria-pressed="activeFilter === 'overdue'" @click="toggleFilter('overdue')"
       >
         <div class="sum-ic">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20" stroke-linecap="round" stroke-linejoin="round">
@@ -142,7 +145,7 @@
         type="button"
         class="sum-card sum-week"
         :class="activeFilter === 'week' ? 'sum-active' : ''"
-        @click="toggleFilter('week')"
+        :aria-pressed="activeFilter === 'week'" @click="toggleFilter('week')"
       >
         <div class="sum-ic">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20" stroke-linecap="round" stroke-linejoin="round">
@@ -161,7 +164,7 @@
         type="button"
         class="sum-card sum-open"
         :class="activeFilter === 'all' ? 'sum-active' : ''"
-        @click="toggleFilter('all')"
+        :aria-pressed="activeFilter === 'all'" @click="toggleFilter('all')"
       >
         <div class="sum-ic">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20" stroke-linecap="round" stroke-linejoin="round">
@@ -183,14 +186,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="15" height="15" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
         </svg>
-        <input v-model.trim="search" placeholder="Search tasks by title, product or release…" />
+        <input v-model.trim="search" type="search" aria-label="Search tasks" placeholder="Search title, product or release…" />
         <button v-if="search" type="button" class="task-search-x" aria-label="Clear search" @click="search = ''">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M6 18L18 6"/></svg>
         </button>
       </div>
-      <select v-model="priorityFilter" class="toolbar-select"><option value="">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
-      <select v-model="productFilter" class="toolbar-select" @change="onFilterProductChange()"><option value="">All products</option><option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
-      <select v-model="releaseFilter" class="toolbar-select" :disabled="!productFilter"><option value="">All releases</option><option v-for="r in filterReleases" :key="r.id" :value="r.id">{{ r.display_version }}</option></select>
+      <select aria-label="Filter by priority" v-model="priorityFilter" class="toolbar-select"><option value="">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+      <select aria-label="Filter by product" v-model="productFilter" class="toolbar-select" @change="onFilterProductChange()"><option value="">All products</option><option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+      <select aria-label="Filter by release" v-model="releaseFilter" class="toolbar-select" :disabled="!productFilter"><option value="">All releases</option><option v-for="r in filterReleases" :key="r.id" :value="r.id">{{ r.display_version }}</option></select>
 
       <!-- Removable chip mirroring the toggled summary card. -->
       <button v-if="activeFilter" type="button" class="task-chip" @click="activeFilter = null">
@@ -198,7 +201,11 @@
         <span class="task-chip-v">{{ filterLabel }}</span>
         <svg class="task-chip-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M6 18L18 6"/></svg>
       </button>
+      <button v-if="hasActiveFilters" type="button" class="hbtn clear-filters" @click="clearFilters">Clear filters</button>
     </div>
+
+    <div v-if="!isLoading && !loadError" class="task-results-head"><span role="status">{{ visibleTaskCount }} {{ visibleTaskCount === 1 ? 'task' : 'tasks' }} shown</span><span v-if="viewMode === 'board'">Select a card for details. Drag editable manual tasks to update status.</span></div>
+    <p v-if="boardError" class="hub-error" role="alert">{{ boardError }}</p>
 
     <!-- ── Loading skeleton ───────────────────────────────────────────────── -->
     <div v-if="isLoading" class="task-list skel-list" aria-hidden="true">
@@ -213,12 +220,13 @@
     </div>
 
     <!-- ── Empty: no tasks at all ─────────────────────────────────────────── -->
-    <div v-else-if="!tasks.length && !loadError" class="empty-panel">
+    <div v-else-if="!currentTabCount && !loadError" class="empty-panel">
       <div class="empty-ic">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20" stroke-linecap="round"><path d="M3 10.5l4.5 4.5 9.5-9"/></svg>
       </div>
-      <p class="empty-title">All caught up</p>
-      <p class="empty-sub">No open tasks assigned to you right now.</p>
+      <p class="empty-title">{{ activeTab === 'my_work' ? 'You’re all caught up' : activeTab === 'assigned_by_me' ? 'No delegated tasks' : activeTab === 'completed' ? 'No completed tasks yet' : 'No archived tasks' }}</p>
+      <p class="empty-sub">{{ activeTab === 'my_work' ? 'Create a task to plan your next piece of work.' : 'Tasks in this view will appear here.' }}</p>
+      <button v-if="activeTab === 'my_work'" type="button" class="hbtn hbtn-primary" @click="openCreateModal">+ New task</button>
     </div>
 
     <!-- ── Empty: filtered/searched to nothing ────────────────────────────── -->
@@ -231,22 +239,25 @@
       <button class="hbtn" @click="clearFilters">Clear search &amp; filters</button>
     </div>
 
-    <div v-if="viewMode === 'board' && !isLoading" class="task-board" data-guide="board">
-      <section v-for="column in boardColumns" :key="column.key" class="task-column">
+    <div v-if="viewMode === 'board' && !isLoading && !loadError && visibleTaskCount > 0" class="task-board" data-guide="board" role="region" aria-label="Task board" :aria-busy="boardBusy">
+      <section v-for="column in boardColumns" :key="column.key" class="task-column" :aria-label="column.title">
         <div class="task-column-head"><span class="gdot" :class="`gdot-${column.tone}`"></span><strong>{{ column.title }}</strong><span class="gcount">{{ column.tasks.length }}</span></div>
         <div class="task-column-body" @dragover.prevent @drop="dropTask(column.key)">
-          <button v-for="task in column.tasks" :key="task.entity_id" class="board-card" :draggable="task.entity_type === 'manual_task' && task.can_update_status" @dragstart="draggedTask = task" @click="openDrawer(task)">
-            <span class="board-card-head"><span class="board-card-title">{{ task.title }}</span><span class="board-avatar" :title="task.assigned_to_name || 'Unassigned'"><img v-if="assigneeAvatar(task)" :src="assigneeAvatar(task)" alt="" /><template v-else-if="task.assigned_to_name">{{ userInitials(task.assigned_to_name) }}</template><svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.7-3.3 3-5 6.5-5s5.8 1.7 6.5 5"/></svg></span></span>
-            <span class="board-card-meta">{{ task.product_name || 'No product' }} · {{ task.assigned_to_name || 'Unassigned' }}</span>
+          <button v-for="task in column.tasks" :key="`${task.entity_type}:${task.entity_id}`" type="button" class="board-card" :class="{ 'board-card-overdue': task.is_overdue && !task.is_completed }" :disabled="boardBusy" :draggable="task.entity_type === 'manual_task' && task.can_update_status" @dragstart="draggedTask = task" @dragend="draggedTask = null" @click="openDrawer(task)">
+            <span class="board-card-head"><span class="board-card-title">{{ task.title }}</span><span class="board-avatar" :title="task.assigned_to_name || 'Unassigned'"><img v-if="assigneeAvatar(task)" :src="assigneeAvatar(task) || undefined" alt="" /><template v-else-if="task.assigned_to_name">{{ userInitials(task.assigned_to_name) }}</template><svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.7-3.3 3-5 6.5-5s5.8 1.7 6.5 5"/></svg></span></span>
+            <span class="board-task-type">{{ formatEntityType(task.entity_type) }}</span>
+            <span v-if="task.product_name" class="board-card-meta">{{ task.product_name }}<template v-if="task.release_version"> · {{ task.release_version }}</template></span>
+            <span class="board-card-meta">{{ task.assigned_to_name || 'Unassigned' }}</span>
+            <span class="board-due" :class="{ 'due-overdue': task.is_overdue && !task.is_completed }"><template v-if="task.due_date">{{ formatDate(task.due_date) }} <strong v-if="!task.is_completed">· {{ relativeDue(task.due_date) }}</strong></template><template v-else>No due date</template></span>
             <span class="board-card-foot"><StatusPill :status="task.status" /><span v-if="task.priority" :class="`priority-${task.priority}`">{{ task.priority }}</span></span>
           </button>
-          <p v-if="!column.tasks.length" class="board-empty">Drop tasks here</p>
+          <p v-if="!column.tasks.length" class="board-empty">No tasks in this column</p>
         </div>
       </section>
     </div>
 
     <!-- ── Task groups — single template, looped over the group model ─────── -->
-    <template v-else-if="viewMode === 'list'">
+    <template v-else-if="viewMode === 'list' && !isLoading && !loadError && visibleTaskCount > 0">
       <div v-for="group in visibleGroups" :key="group.key" class="group" data-guide="list">
         <div class="group-head">
           <span class="gdot" :class="`gdot-${group.tone}`"></span>
@@ -339,8 +350,10 @@ const router = useRouter();
 const route = useRoute();
 const authStore = useAuthStore();
 const activeFilter = ref<"overdue" | "week" | "all" | null>(null);
-const viewMode = ref<"list" | "board">("list");
+const viewMode = ref<"list" | "board">("board");
 const draggedTask = ref<TaskItem | null>(null);
+const boardError = ref("");
+const boardBusy = ref(false);
 const jiraConnections = ref<JiraConnection[]>([]);
 const jiraBoardConnection = ref("");
 const jiraBoardBusy = ref(false);
@@ -371,14 +384,20 @@ const guideSteps = [
   { target: "summary", title: "Spot urgent work", text: "The summary cards filter overdue, due-this-week, or all open tasks in one click.", why: "Prioritisation reduces missed deadlines." },
   { target: "toolbar", title: "Find and narrow tasks", text: "Search by title, product, or release, then filter by priority, product, and release.", why: "CRA evidence is easier to manage in context." },
   { target: "create", title: "Create a complete task", text: "New task opens the form for title, context, deadline, priority, assignee, parent task, product, and release.", why: "Every task needs a clear owner; product and release links are optional." },
-  { target: "board", title: "Work in board view", text: "Switch to Board for Backlog, In progress, and Done / release columns. Drag manual tasks between columns when you can update them.", why: "Status makes progress visible to the whole team." },
+  { target: "board", title: "Work in board view", text: "Board is the default layout, with Backlog, In progress, and Done columns. Drag manual tasks between columns when you can update them.", why: "Status makes progress visible to the whole team." },
   { target: "list", title: "Review task details", text: "List rows show type, title, product or release, status, and due date. Select a row to open its detail drawer.", why: "The drawer is the single place for editing and history." },
   { target: "done", title: "Keep a permanent record", text: "Use Completed and Archived tabs to find finished work later; completion does not delete the record.", why: "Retention supports evidence and lessons learned." },
 ];
 function updateGuideTarget(): void {
+  const target = guideSteps[guideStep.value].target;
+  if ((target === 'board' || target === 'list') && viewMode.value !== target) {
+    viewMode.value = target;
+    nextTick(updateGuideTarget);
+    return;
+  }
   document.querySelectorAll(".mt-guide-target,.mt-guide-section").forEach((el) => el.classList.remove("mt-guide-target", "mt-guide-section"));
   const el = document.querySelector<HTMLElement>(`[data-guide="${guideSteps[guideStep.value].target}"]`);
-  if (!el) return;
+  if (!el) { if (guideStep.value < guideSteps.length - 1) { guideStep.value++; nextTick(updateGuideTarget); } else closeGuide(); return; }
   el.classList.add("mt-guide-target");
   (el.closest<HTMLElement>(".tasks-page > *, .task-column, .group") ?? el).classList.add("mt-guide-section");
   el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -754,13 +773,16 @@ const visibleGroups = computed<TaskGroup[]>(() => {
     .filter((g) => g.tasks.length > 0);
 });
 
+const visibleTaskCount = computed(() => visibleGroups.value.reduce((count, group) => count + group.tasks.length, 0));
+const currentTabCount = computed(() => taskTabs.value.find(tab => tab.key === activeTab.value)?.count ?? 0);
+const hasActiveFilters = computed(() => Boolean(activeFilter.value || search.value || priorityFilter.value || productFilter.value || releaseFilter.value));
+
 const boardColumns = computed(() => {
-  const source = (activeTab.value === "assigned_by_me" ? delegatedTasks.value : activeTab.value === "completed" ? completedTasks.value : activeTab.value === "archived" ? archivedTasks.value : tasks.value)
-    .filter(matchesSearch);
+  const source = visibleGroups.value.flatMap(group => group.tasks);
   const columns = [
     { key: "open", title: "Backlog", tone: "none", tasks: [] as TaskItem[] },
     { key: "in_progress", title: "In progress", tone: "week", tasks: [] as TaskItem[] },
-    { key: "completed", title: "Done / release", tone: "upcoming", tasks: [] as TaskItem[] },
+    { key: "completed", title: "Done", tone: "upcoming", tasks: [] as TaskItem[] },
   ];
   source.forEach((task) => columns.find((column) => column.key === (task.is_completed ? "completed" : task.status === "in_progress" ? "in_progress" : "open"))?.tasks.push(task));
   return columns;
@@ -769,12 +791,18 @@ const boardColumns = computed(() => {
 async function dropTask(status: string): Promise<void> {
   const task = draggedTask.value;
   draggedTask.value = null;
-  if (!task || task.entity_type !== "manual_task" || !task.can_update_status || status === "completed" && task.status === "completed") return;
+  if (boardBusy.value || !task || task.entity_type !== "manual_task" || !task.can_update_status || status === "completed" && task.status === "completed") return;
+  boardBusy.value = true;
+  boardError.value = "";
   try {
     const updated = status === "completed" ? await taskService.complete(task.entity_id, null) : await taskService.updateStatus(task.entity_id, status);
     onTaskUpdated(updated);
     await load();
-  } catch { /* the drawer remains the source of detailed validation errors */ }
+  } catch {
+    boardError.value = "Could not confirm the task update. Refresh to check its status, or open the task for details.";
+  } finally {
+    boardBusy.value = false;
+  }
 }
 
 // ── Navigation ────────────────────────────────────────────────────────────────
@@ -859,7 +887,7 @@ function userInitials(name: string | null | undefined): string {
 
 function assigneeAvatar(task: TaskItem): string | null {
   return task.assigned_to_avatar_data
-    || (task.assigned_to_user_id === authStore.user?.id ? authStore.user.avatar_data : null)
+    || (task.assigned_to_user_id === authStore.user?.id ? authStore.user?.avatar_data : null)
     || users.value.find((user) => user.id === task.assigned_to_user_id)?.avatar_data
     || null;
 }
@@ -1356,25 +1384,38 @@ function assigneeAvatar(task: TaskItem): string | null {
 }
 .task-row:hover .row-go { opacity: 1; background: var(--color-surface-elevated-strong, var(--color-surface-elevated)); color: var(--color-text); }
 
-.view-toggle { display: flex; gap: .2rem; }
+.view-toggle { display: flex; gap: 3px; padding: 3px; background: var(--color-surface-elevated); border: 1px solid var(--color-border); border-radius: 9px; }
+.view-toggle .hbtn { border-color: transparent; }
+.tasks-page { min-width: 0; }
+.jira-board-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: var(--color-surface-elevated); border: 1px solid var(--color-border); border-radius: 8px; }
+.jira-tools-label { font-size: 12px; color: var(--color-text-muted); margin-right: auto; }
+.tasks-page :is(button, input, select):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.task-results-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--color-text-muted); }
+.task-results-head > span:first-child { color: var(--color-text); font-weight: 500; }
+.board-task-type { font-size: 10px; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.board-due { font-size: 11px; color: var(--color-text-muted); margin-top: 5px; }
+.board-due strong { font-weight: 500; }
+.board-due.due-overdue { color: var(--color-danger-text); }
+.board-card.board-card-overdue { border-left: 3px solid var(--color-danger); }
+.board-card:disabled { cursor: wait; opacity: .65; }
 .view-active { background: var(--color-surface-elevated); border-color: var(--color-primary); color: var(--color-primary); }
 .task-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
 .task-column { min-width: 0; background: var(--color-surface-elevated); border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
 .task-column-head { display: flex; align-items: center; gap: .5rem; padding: .8rem; border-bottom: 1px solid var(--color-border); }
-.task-column-head strong { font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; }
-.task-column-body { min-height: 18rem; padding: .6rem; display: flex; flex-direction: column; gap: .55rem; }
+.task-column-head strong { font-size: 13px; font-weight: 600; color: var(--color-text); }
+.task-column-body { min-height: 12rem; padding: .6rem; display: flex; flex-direction: column; gap: .55rem; }
 .board-card { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; width: 100%; padding: .75rem; border: 1px solid var(--color-border); border-radius: 7px; background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .board-card:hover { border-color: var(--color-primary); transform: translateY(-1px); }
-.board-card-title { font-size: .84rem; font-weight: 650; }
+.board-card-title { font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .board-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; width: 100%; }
 .board-avatar { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%; background: var(--color-primary); color: white; font-size: .62rem; font-weight: 750; }
 .board-avatar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .board-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.board-card-meta { font-size: .72rem; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.board-card-meta { font-size: .72rem; color: var(--color-text-muted); overflow-wrap: anywhere; max-width: 100%; }
 .board-card-foot { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: .2rem; font-size: .7rem; text-transform: capitalize; }
 .priority-high { color: var(--color-danger); } .priority-medium { color: var(--color-warning); } .priority-low { color: var(--color-text-muted); }
 .board-empty { margin: auto; color: var(--color-text-muted); font-size: .78rem; }
-@media (max-width: 900px) { .task-board { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .task-board { grid-template-columns: 1fr; } .task-column-body { min-height: 80px; } .tasks-toolbar { flex-wrap: wrap; } .tasks-toolbar .task-search { flex-basis: 100%; min-width: 0; } .head-actions { flex-wrap: wrap; } }
 </style>
 
 <style scoped>

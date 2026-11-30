@@ -8,6 +8,15 @@
 <template>
   <section class="page ops-hub-page">
 
+    <header class="dashboard-header">
+      <div><p class="dashboard-eyebrow">Compliance workspace</p><h1>Dashboard</h1><p class="dashboard-subtitle">Your portfolio, priorities and upcoming work in one place.</p></div>
+      <div class="dashboard-header-actions">
+        <span class="dashboard-updated" role="status">{{ loading ? 'Updating…' : lastUpdated ? `Updated ${lastUpdated}` : 'Not yet updated' }}</span>
+        <AppButton variant="secondary" :disabled="loading || maturityLoading" @click="refreshDashboard">Refresh</AppButton>
+        <AppButton variant="secondary" class="dashboard-guide-trigger" :disabled="!data" @click="startGuide"><span aria-hidden="true">?</span> Guide</AppButton>
+      </div>
+    </header>
+
     <!-- ── Deadline banner (top of page) ────────────────────────────────── -->
     <div class="deadline-banner" data-guide="deadline" :class="daysToDeadline < 365 ? 'deadline-urgent' : 'deadline-ok'">
       <div class="deadline-eyebrow">CRA Enforcement Deadline</div>
@@ -24,66 +33,28 @@
         11 December 2027
       </div>
     </div>
-    <div class="dashboard-guide-actions"><AppButton variant="secondary" class="dashboard-guide-trigger" @click="startGuide"><span aria-hidden="true">?</span> Guide</AppButton></div>
+
 
 
     <!-- ── Error ───────────────────────────────────────────────────────────── -->
-    <div v-if="error" class="hub-error">
+    <div v-if="error" class="hub-error" role="alert">
       <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" clip-rule="evenodd"/></svg>
-      {{ error }}
+      <span>{{ error }}{{ data ? ' Showing the last loaded data.' : '' }}</span>
+      <AppButton :disabled="loading || maturityLoading" @click="refreshDashboard">Try again</AppButton>
     </div>
 
     <!-- ── Skeleton loading ────────────────────────────────────────────────── -->
-    <div v-if="loading && !data" class="skeleton-grid">
+    <div v-if="loading && !data" class="skeleton-grid" role="status" aria-label="Loading dashboard">
       <div class="skeleton-card" v-for="n in 4" :key="n"></div>
     </div>
 
     <template v-if="data">
 
-      <!-- ── SME maturity overview ────────────────────────────────────────── -->
-      <div v-if="canViewMaturity" class="conformance-panel" data-guide="maturity">
-        <div class="conf-pie-wrap">
-          <svg class="conf-pie" viewBox="0 0 42 42" role="img" aria-label="Overall SME cybersecurity maturity">
-            <circle class="conf-pie-track" cx="21" cy="21" r="15.915" fill="none" stroke-width="6"/>
-            <circle
-              class="conf-pie-seg" cx="21" cy="21" r="15.915" fill="none" stroke-width="6"
-              stroke-linecap="round"
-              :stroke-dasharray="`${maturityPercent} ${100 - maturityPercent}`"
-              stroke-dashoffset="25"
-            />
-          </svg>
-          <div class="conf-pie-center">
-            <span class="conf-pct">{{ maturity?.results.overall_score?.toFixed(1) ?? "—" }}</span>
-            <span class="conf-pct-sub">out of 5</span>
-          </div>
-        </div>
-
-        <div class="conf-copy">
-          <h2 class="conf-title">SME Cybersecurity Maturity</h2>
-          <p class="conf-desc">Latest ENISA assessment across governance, protection, detection, response, and recovery.</p>
-          <div v-if="maturity" class="conf-legend">
-            <span class="conf-lg">Profile <strong>{{ maturity.results.profile ?? "In progress" }}</strong></span>
-            <span class="conf-lg">Evidence <strong>{{ maturity.results.evidence_coverage }}%</strong></span>
-            <span class="conf-lg">Status <strong class="capitalize">{{ formatStatus(maturity.status) }}</strong></span>
-          </div>
-          <div v-if="maturity" class="maturity-domains">
-            <div v-for="domain in maturityDomains" :key="domain.code" class="maturity-domain">
-              <div><span>{{ domain.name }}</span><strong>{{ domain.score?.toFixed(1) ?? "—" }}</strong></div>
-              <div class="maturity-track"><span :style="{ width: `${(domain.score ?? 0) * 20}%` }"></span></div>
-            </div>
-          </div>
-          <p v-else class="conf-desc">No maturity assessment has been created yet.</p>
-          <AppButton variant="primary" @click="router.push({ name: 'maturity', query: maturity ? { assessment: maturity.id } : {} })">
-            {{ maturity ? "Open detailed assessment" : "Start assessment" }}
-          </AppButton>
-        </div>
-      </div>
-
       <!-- ── KPI strip ──────────────────────────────────────────────────────── -->
       <div class="kpi-strip" data-guide="dashboard-kpis">
 
         <!-- Products -->
-        <div class="kpi-card" @click="$router.push({ name: 'products' })">
+        <RouterLink class="kpi-card" :to="{ name: 'products' }">
           <div class="kpi-icon kpi-icon-neutral">
             <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2h11A2.5 2.5 0 0 1 18 4.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 2 15.5v-11zM4.5 3.5A1 1 0 0 0 3.5 4.5v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-11a1 1 0 0 0-1-1h-11z"/><path d="M6 7h8v1.5H6V7zm0 3h8v1.5H6V10zm0 3h5v1.5H6V13z"/></svg>
           </div>
@@ -92,67 +63,77 @@
             <span class="kpi-label">Products</span>
             <span class="kpi-sub muted">{{ data.product_summary.in_scope }} in scope · {{ data.product_summary.released }} released</span>
           </div>
-        </div>
+        </RouterLink>
 
         <!-- Open vulnerabilities -->
-        <div
+        <RouterLink
           class="kpi-card"
           :class="{ 'kpi-danger': data.vulnerability_summary.critical > 0 }"
-          @click="$router.push({ name: 'vulnerability-handling' })"
+          :to="{ name: 'vulnerability-handling' }"
         >
           <div class="kpi-icon" :class="data.vulnerability_summary.critical > 0 ? 'kpi-icon-danger' : 'kpi-icon-neutral'">
             <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" clip-rule="evenodd"/></svg>
           </div>
           <div class="kpi-card-text">
             <span class="kpi-num-sm" :class="{ 'num-danger': data.vulnerability_summary.critical > 0 }">{{ data.vulnerability_summary.total_open }}</span>
-            <span class="kpi-label">Open Vulnerabilities</span>
+            <span class="kpi-label">Open vulnerabilities</span>
             <span class="kpi-sub" :class="data.vulnerability_summary.critical > 0 ? 'sub-danger' : 'muted'">
               <template v-if="data.vulnerability_summary.critical > 0">{{ data.vulnerability_summary.critical }} critical</template>
               <template v-else>{{ data.vulnerability_summary.overdue }} overdue</template>
             </span>
           </div>
-        </div>
+        </RouterLink>
 
         <!-- Risk assessments -->
-        <div
+        <RouterLink
           class="kpi-card"
           :class="{ 'kpi-warn': data.risk_summary.draft > 0 && data.risk_summary.approved === 0 }"
-          @click="$router.push({ name: 'risk-assessments' })"
+          :to="{ name: 'risk-assessments' }"
         >
           <div class="kpi-icon" :class="(data.risk_summary.draft > 0 && data.risk_summary.approved === 0) ? 'kpi-icon-warn' : 'kpi-icon-neutral'">
             <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18"><path fill-rule="evenodd" d="M10 1a9 9 0 1 0 0 18A9 9 0 0 0 10 1zm-1 5a1 1 0 1 1 2 0v4a1 1 0 1 1-2 0V6zm1 8a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 10 14z" clip-rule="evenodd"/></svg>
           </div>
           <div class="kpi-card-text">
             <span class="kpi-num-sm" :class="{ 'num-warn': data.risk_summary.draft > 0 && data.risk_summary.approved === 0 }">{{ data.risk_summary.total }}</span>
-            <span class="kpi-label">Risk Assessments</span>
+            <span class="kpi-label">Risk assessments</span>
             <span class="kpi-sub" :class="data.risk_summary.approved > 0 ? 'muted' : 'sub-warn'">
               <template v-if="data.risk_summary.approved > 0">{{ data.risk_summary.approved }} approved</template>
               <template v-else-if="data.risk_summary.in_review > 0">{{ data.risk_summary.in_review }} in review</template>
               <template v-else>None approved yet</template>
             </span>
           </div>
-        </div>
+        </RouterLink>
 
         <!-- My tasks -->
-        <div
+        <RouterLink
           class="kpi-card"
           :class="{ 'kpi-danger': data.task_summary.overdue > 0 }"
-          @click="$router.push({ name: 'my-tasks' })"
+          :to="{ name: 'my-tasks' }"
         >
           <div class="kpi-icon" :class="data.task_summary.overdue > 0 ? 'kpi-icon-danger' : 'kpi-icon-neutral'">
             <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143z" clip-rule="evenodd"/></svg>
           </div>
           <div class="kpi-card-text">
             <span class="kpi-num-sm" :class="{ 'num-danger': data.task_summary.overdue > 0 }">{{ data.task_summary.total_open }}</span>
-            <span class="kpi-label">My Tasks</span>
+            <span class="kpi-label">My tasks</span>
             <span class="kpi-sub" :class="data.task_summary.overdue > 0 ? 'sub-danger' : 'muted'">
               <template v-if="data.task_summary.overdue > 0">{{ data.task_summary.overdue }} overdue</template>
               <template v-else>{{ data.task_summary.due_this_week }} due this week</template>
             </span>
           </div>
-        </div>
+        </RouterLink>
 
       </div>
+
+      <section class="attention-panel" data-guide="attention" aria-labelledby="attention-title">
+        <div class="attention-heading"><div><h2 id="attention-title">Needs attention</h2><p>Review these items before moving on to routine work.</p></div><span class="attention-count">{{ attentionItems.length }} {{ attentionItems.length === 1 ? 'area' : 'areas' }}</span></div>
+        <div v-if="attentionItems.length" class="attention-list">
+          <RouterLink v-for="item in attentionItems" :key="item.label" :to="{ name: item.route }" class="attention-item" :class="`attention-${item.tone}`">
+            <span class="attention-number">{{ item.count }}</span><span><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></span><span class="attention-arrow" aria-hidden="true">→</span>
+          </RouterLink>
+        </div>
+        <p v-else class="attention-empty">No critical or overdue vulnerabilities, overdue tasks, expired support periods or changes awaiting compliance action are reported.</p>
+      </section>
 
       <!-- ── Main grid ──────────────────────────────────────────────────────── -->
       <div class="hub-grid">
@@ -163,7 +144,7 @@
           <!-- Vulnerability pipeline -->
           <div class="hub-card" data-guide="vulnerability-pipeline">
             <div class="hub-card-header">
-              <h3 class="hub-card-title">Vulnerability Pipeline</h3>
+              <h3 class="hub-card-title">Vulnerability pipeline</h3>
               <button class="link-btn" @click="$router.push({ name: 'vulnerability-handling' })">View all →</button>
             </div>
             <div class="bar-chart">
@@ -192,7 +173,7 @@
           <!-- Risk assessments -->
           <div class="hub-card" data-guide="risk-assessments">
             <div class="hub-card-header">
-              <h3 class="hub-card-title">Risk Assessments</h3>
+              <h3 class="hub-card-title">Risk assessments</h3>
               <button class="link-btn" @click="$router.push({ name: 'risk-assessments' })">View all →</button>
             </div>
             <div class="bar-chart">
@@ -213,7 +194,7 @@
           <!-- Substantial changes -->
           <div class="hub-card" data-guide="substantial-changes">
             <div class="hub-card-header">
-              <h3 class="hub-card-title">Substantial Changes</h3>
+              <h3 class="hub-card-title">Substantial changes</h3>
               <button class="link-btn" @click="$router.push({ name: 'changes' })">View all →</button>
             </div>
             <div class="change-grid">
@@ -242,7 +223,7 @@
           <!-- Lifecycle alerts -->
           <div class="hub-card" data-guide="lifecycle-alerts" :class="{ 'hub-card-alert': data.lifecycle_summary.expired > 0 }">
             <div class="hub-card-header">
-              <h3 class="hub-card-title">Lifecycle &amp; Support Period Alerts</h3>
+              <h3 class="hub-card-title">Lifecycle &amp; support</h3>
               <button class="link-btn" @click="$router.push({ name: 'support-hub' })">View all →</button>
             </div>
 
@@ -306,19 +287,20 @@
           <!-- Upcoming releases -->
           <div class="hub-card" data-guide="upcoming-releases">
             <div class="hub-card-header">
-              <h3 class="hub-card-title">Upcoming Releases</h3>
+              <h3 class="hub-card-title">Upcoming releases</h3>
             </div>
             <ul class="release-list" v-if="data.upcoming_releases.length">
               <li
                 v-for="rel in data.upcoming_releases"
                 :key="rel.id"
                 class="release-item"
-                @click="$router.push({ name: 'products' })"
+
               >
-                <div class="release-item-left">
+                <RouterLink :to="{ name: 'release-gate', params: { releaseId: rel.id } }" class="release-item-left release-link">
                   <span class="release-name">{{ rel.product_name ?? '—' }}</span>
                   <span class="release-display_version muted">{{ rel.display_version }}</span>
-                </div>
+                  <span v-if="rel.planned_date" class="release-planned muted">{{ formatPlannedDate(rel.planned_date) }}</span>
+                </RouterLink>
                 <div class="release-item-right">
                   <span
                     class="days-chip"
@@ -336,10 +318,61 @@
             <p v-else class="bar-empty muted">No upcoming releases in the next 90 days</p>
           </div>
 
+          <!-- SME maturity overview -->
+          <section v-if="canViewMaturity" class="hub-card conformance-panel" data-guide="maturity" aria-labelledby="maturity-card-title" :aria-busy="maturityLoading">
+            <div class="hub-card-header maturity-header">
+              <div>
+                <span class="maturity-eyebrow">Organizational assessment</span>
+                <h2 id="maturity-card-title" class="hub-card-title">SME cybersecurity maturity</h2>
+              </div>
+              <span class="maturity-framework">ENISA</span>
+            </div>
+
+            <template v-if="maturity">
+              <div class="maturity-score-block">
+                <div class="maturity-score-row">
+                  <div><span class="maturity-score">{{ maturity.results.overall_score?.toFixed(1) ?? '—' }}</span><span class="maturity-score-scale"> / 5</span></div>
+                  <span class="maturity-profile">{{ maturity.results.profile ?? 'In progress' }}</span>
+                </div>
+                <div v-if="maturity.results.overall_score != null" class="maturity-overall-track" role="progressbar" aria-label="Overall cybersecurity maturity" :aria-valuenow="maturity.results.overall_score" :aria-valuemin="0" :aria-valuemax="5">
+                  <span :style="{ width: `${maturityPercent}%` }"></span>
+                </div>
+                <p class="maturity-score-caption">{{ maturity.results.overall_score == null ? 'Complete the assessment to calculate your score.' : 'Overall maturity across the assessed domains' }}</p>
+              </div>
+
+              <dl class="maturity-metrics">
+                <div><dt>Evidence coverage</dt><dd>{{ maturity.results.evidence_coverage }}<span>%</span></dd></div>
+                <div><dt>Assessment status</dt><dd class="maturity-status">{{ formatStatus(maturity.status) }}</dd></div>
+              </dl>
+              <p v-if="maturityError" class="maturity-notice" role="status">Could not refresh. Showing the last loaded assessment.</p>
+              <details class="maturity-details">
+                <summary>Domain breakdown <span aria-hidden="true">+</span></summary>
+                <div class="maturity-domains">
+                  <div v-for="domain in maturityDomains" :key="domain.code" class="maturity-domain">
+                    <div><span>{{ domain.name }}</span><strong>{{ domain.score?.toFixed(1) ?? '—' }}<small> / 5</small></strong></div>
+                    <div class="maturity-track"><span :style="{ width: `${(domain.score ?? 0) * 20}%` }"></span></div>
+                  </div>
+                </div>
+              </details>
+            </template>
+            <div v-else class="maturity-empty" :class="{ 'maturity-empty-error': maturityError }" role="status">
+              <span class="maturity-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg>
+              </span>
+              <strong>{{ maturityLoading ? 'Loading your assessment' : maturityError ? 'Assessment unavailable' : 'Establish your starting point' }}</strong>
+              <p>{{ maturityLoading ? 'Retrieving your latest results…' : maturityError ? 'Assessment data could not be loaded. Try refreshing the dashboard.' : 'Assess your organization’s security practices to understand strengths and areas for improvement.' }}</p>
+            </div>
+            <div class="maturity-footer">
+              <AppButton variant="secondary" :disabled="maturityLoading" @click="router.push({ name: 'maturity', query: maturity ? { assessment: maturity.id } : {} })">
+                {{ maturity ? 'View assessment' : maturityError ? 'Open assessments' : 'Start assessment' }} <span aria-hidden="true">→</span>
+              </AppButton>
+            </div>
+          </section>
+
           <!-- Recent activity -->
           <div class="hub-card hub-card-activity" data-guide="recent-activity">
             <div class="hub-card-header">
-              <h3 class="hub-card-title">Recent Activity</h3>
+              <h3 class="hub-card-title">Recent activity</h3>
             </div>
             <ul class="activity-list" v-if="data.recent_activity.length">
               <li
@@ -401,18 +434,40 @@ const data    = ref<DashboardRead | null>(null);
 const loading = ref(false);
 const error   = ref<string | null>(null);
 const maturity = ref<MaturityDetail | null>(null);
+const maturityLoading = ref(false);
+const maturityError = ref(false);
+const lastUpdated = ref('');
+const attentionItems = computed(() => {
+  if (!data.value) return [];
+  const d = data.value;
+  return [
+    { label: 'Critical vulnerabilities', count: d.vulnerability_summary.critical, hint: 'Review findings and remediation', route: 'vulnerability-handling', tone: 'danger' },
+    { label: 'Overdue vulnerabilities', count: d.vulnerability_summary.overdue, hint: 'Review missed remediation deadlines', route: 'vulnerability-handling', tone: 'danger' },
+    { label: 'Overdue tasks', count: d.task_summary.overdue, hint: 'Review ownership and due dates', route: 'my-tasks', tone: 'danger' },
+    { label: 'Expired support periods', count: d.lifecycle_summary.expired, hint: 'Review lifecycle decisions', route: 'lifecycle-notifications', tone: 'warning' },
+    { label: 'Changes awaiting action', count: d.change_summary.action_required, hint: 'Complete compliance follow-up', route: 'changes', tone: 'warning' },
+  ].filter(item => item.count > 0);
+});
+function formatPlannedDate(value: string): string {
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
+}
+async function refreshDashboard(): Promise<void> {
+  await Promise.all([load(), ...(canViewMaturity.value ? [loadMaturity()] : [])]);
+}
 const canViewMaturity = computed(() => authStore.hasPermission("maturity_read"));
 const guideOpen = ref(false);
 const guideStep = ref(0);
 const guideSteps = [
   { target: "deadline", title: "Start with the CRA deadline", text: "Use the countdown as a planning signal. Reporting obligations begin in 2026 and the main CRA obligations apply in 2027.", why: "The dashboard keeps the compliance program anchored to the regulatory timeline." },
-  { target: "maturity", title: "Review organizational maturity", text: "When available, this panel summarizes governance, protection, detection, response, and recovery maturity plus evidence coverage.", why: "A product can be technically secure while the organization still lacks repeatable processes." },
+
   { target: "dashboard-kpis", title: "Read the portfolio KPIs", text: "Products, open vulnerabilities, risk assessments, and your tasks provide a quick portfolio health check. Each card opens its detailed workspace.", why: "KPIs help prioritize the next action instead of treating every product equally." },
+  { target: "attention", title: "Choose what to work on next", text: "Open a priority to review critical vulnerabilities, overdue tasks, expired support or changes awaiting action.", why: "Actionable signals keep urgent work visible." },
   { target: "vulnerability-pipeline", title: "Check the vulnerability pipeline", text: "Review open findings by severity and act on critical or overdue items first. Use View all for remediation and PSIRT workflows.", why: "Known exploitable vulnerabilities can block release readiness and require timely handling." },
   { target: "risk-assessments", title: "Review risk assessments", text: "Check draft, in-review, approved, and archived risk work. Open the risk workspace to create or complete an assessment.", why: "Risk decisions connect threats and mitigations to the product and its releases." },
   { target: "substantial-changes", title: "Review substantial changes", text: "Open, action-required, and substantial changes show where a modification may require re-assessment or new conformity work.", why: "A substantial change can invalidate assumptions made for an earlier release." },
   { target: "lifecycle-alerts", title: "Plan support and lifecycle work", text: "Expired and upcoming support-period alerts identify products that need an owner, communication, or lifecycle decision.", why: "Support commitments and security updates continue throughout the product lifecycle." },
   { target: "upcoming-releases", title: "Prepare upcoming releases", text: "Use this list to see planned releases and their timing, then open the product and release workspace to complete the gate.", why: "Release planning gives the team time to collect evidence before market placement." },
+  { target: "maturity", title: "Review organizational maturity", text: "When available, this panel summarizes governance, protection, detection, response, and recovery maturity plus evidence coverage.", why: "A product can be technically secure while the organization still lacks repeatable processes." },
   { target: "recent-activity", title: "Verify recent activity", text: "Use the activity feed to confirm who changed products, evidence, risks, tasks, and releases recently.", why: "Recent activity helps reviewers spot stale work and reconstruct decisions." },
 ];
 function updateGuideTarget(): void {
@@ -435,6 +490,7 @@ async function load(): Promise<void> {
   error.value   = null;
   try {
     data.value = await dashboardService.get();
+    lastUpdated.value = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date());
   } catch {
     error.value = "Failed to load dashboard data. Please refresh.";
   } finally {
@@ -448,11 +504,15 @@ onMounted(() => {
 onBeforeUnmount(() => document.body.classList.remove("dashboard-guide-open"));
 
 async function loadMaturity(): Promise<void> {
+  maturityLoading.value = true;
+  maturityError.value = false;
   try {
     const [latest] = await maturityService.list();
     maturity.value = latest ? await maturityService.get(latest.id) : null;
   } catch {
-    maturity.value = null;
+    maturityError.value = true;
+  } finally {
+    maturityLoading.value = false;
   }
 }
 
@@ -556,6 +616,42 @@ function timeAgo(iso: string): string {
 .dashboard-guide-secondary { border: 1px solid var(--color-border); background: transparent; color: inherit; }
 .dashboard-guide-primary { border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; }
 @media (max-width: 1100px) { :global(body.dashboard-guide-open .app-content) { padding-right: 2rem; } .dashboard-guide-card { top: auto; left: 16px; right: 16px; bottom: 16px; width: auto; max-height: 42vh; } .dashboard-guide-target { scroll-margin-bottom: 45vh; } }
+.dashboard-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.dashboard-header h1 { margin: 3px 0 7px; font-size: 28px; letter-spacing: -.03em; color: var(--color-text); }
+.dashboard-eyebrow { margin: 0; font-size: 11px; font-weight: 600; color: var(--color-text-muted); letter-spacing: .06em; text-transform: uppercase; }
+.dashboard-subtitle { margin: 0; color: var(--color-text-muted); font-size: 13px; }
+.dashboard-header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dashboard-updated { color: var(--color-text-muted); font-size: 12px; margin-right: 6px; }
+.ops-hub-page { min-width: 0; }
+.ops-hub-page a.kpi-card { text-decoration: none; color: inherit; }
+.ops-hub-page :is(a, button, summary):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 6px; }
+.attention-panel { border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 14px; padding: 20px; }
+.attention-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.attention-heading h2 { margin: 0 0 5px; font-size: 16px; color: var(--color-text); }
+.attention-heading p, .attention-empty { margin: 0; font-size: 13px; line-height: 1.5; color: var(--color-text-muted); }
+.attention-count { font-size: 12px; color: var(--color-text-muted); white-space: nowrap; }
+.attention-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.attention-item { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-text); text-decoration: none; }
+.attention-item:hover { background: var(--color-surface-elevated); border-color: var(--color-primary); }
+.attention-item strong { display: block; font-size: 13px; }
+.attention-item small { display: block; margin-top: 4px; font-size: 12px; color: var(--color-text-muted); }
+.attention-number { display: grid; place-items: center; min-width: 36px; height: 36px; border-radius: 8px; background: var(--color-warning-bg); color: var(--color-warning-text); font-size: 20px; font-weight: 600; }
+.attention-danger .attention-number { background: var(--color-danger-bg); color: var(--color-danger-text); }
+.attention-arrow { margin-left: auto; color: var(--color-text-muted); }
+.release-link { color: inherit; text-decoration: none; min-width: 0; flex: 1; }
+.release-link:hover .release-name { color: var(--color-primary); text-decoration: underline; }
+.release-name, .activity-summary, .activity-meta { overflow-wrap: anywhere; }
+.release-planned { font-size: 11px; }
+.hub-error { flex-wrap: wrap; }
+.hub-error > span { flex: 1; }
+@media (max-width: 680px) {
+  .attention-list { grid-template-columns: 1fr; }
+  .dashboard-updated { flex-basis: 100%; }
+  .ops-hub-page .kpi-card { flex-direction: column; align-items: flex-start; padding: 14px; gap: 10px; }
+  .ops-hub-page .lc-grid, .ops-hub-page .skeleton-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ops-hub-page .change-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .skeleton-card { animation: none; } .maturity-details summary > span { transition: none; } }
 /* ── Page ─────────────────────────────────────────────────────────────────── */
 .ops-hub-page {
   display: flex;
@@ -637,34 +733,37 @@ function timeAgo(iso: string): string {
   100% { background-position: -200% 0; }
 }
 
-/* ── SME maturity overview ───────────────────────────────────────────────── */
-.conformance-panel {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  align-items: start;
-  gap: 1.75rem;
-  padding: 1.5rem 1.75rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-}
-.conf-pie-wrap { position: relative; width: 112px; height: 112px; flex-shrink: 0; }
-.conf-pie { width: 112px; height: 112px; transform: rotate(-90deg); display: block; }
-.conf-pie-track { stroke: var(--ring-track, #e8edea); }
-.conf-pie-seg { stroke: oklch(0.48 0.092 150); transition: stroke-dasharray 0.8s cubic-bezier(0.4,0,0.2,1); }
-.conf-pie-center {
-  position: absolute; inset: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem;
-}
-.conf-pct { font-size: 1.5rem; font-weight: 800; line-height: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -0.03em; color: oklch(0.44 0.092 150); }
-.conf-pct-sub { font-size: 0.6rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--color-text-muted); }
-
-.conf-copy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 0.75rem; }
-.conf-title { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--color-text); letter-spacing: -0.01em; }
-.conf-desc { margin: 0; font-size: 0.8rem; line-height: 1.55; color: var(--color-text-muted); max-width: 62ch; }
-.conf-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; }
-.conf-lg { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--color-text-muted); }
-.conf-lg strong { color: var(--color-text); }
+/* Maturity card: full-width content, with a clear score and quiet metadata. */
+.hub-card.conformance-panel { gap: 0; }
+.conformance-panel .maturity-header { align-items: flex-start; }
+.maturity-eyebrow { display: block; margin-bottom: 6px; color: var(--color-text-muted); font-size: 10px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+.maturity-framework { padding: 4px 7px; border: 1px solid var(--color-border); border-radius: 5px; color: var(--color-text-muted); font-size: 10px; font-weight: 600; letter-spacing: .04em; flex-shrink: 0; }
+.maturity-score-block { padding: 20px 0 16px; }
+.maturity-score-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.maturity-score { color: var(--color-text); font-size: 42px; font-weight: 600; line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.maturity-score-scale { font-size: 15px; color: var(--color-text-muted); }
+.maturity-profile { max-width: 100%; overflow-wrap: anywhere; padding: 5px 9px; border-radius: 6px; background: var(--color-surface-elevated); color: var(--color-text); font-size: 12px; font-weight: 500; }
+.maturity-overall-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--color-surface-elevated); }
+.maturity-overall-track > span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
+.maturity-score-caption { margin: 9px 0 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.maturity-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 14px 0; border-top: 1px solid var(--color-border); }
+.maturity-metrics dt { color: var(--color-text-muted); font-size: 11px; margin-bottom: 7px; }
+.maturity-metrics dd { margin: 0; color: var(--color-text); font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.maturity-metrics dd > span { font-size: 13px; font-weight: 400; margin-left: 2px; color: var(--color-text-muted); }
+.maturity-metrics .maturity-status { font-size: 13px; text-transform: capitalize; line-height: 1.5; }
+.maturity-details { border-top: 1px solid var(--color-border); }
+.maturity-details summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; padding: 13px 0; color: var(--color-text-muted); font-size: 12px; font-weight: 500; list-style: none; }
+.maturity-details summary::-webkit-details-marker { display: none; }
+.maturity-details summary > span { font-size: 17px; transition: transform .15s; }
+.maturity-details[open] summary > span { transform: rotate(45deg); }
+.maturity-footer { border-top: 1px solid var(--color-border); padding-top: 14px; }
+.maturity-footer :deep(.app-btn) { width: 100%; justify-content: space-between; }
+.maturity-notice { color: var(--color-warning-text); background: var(--color-warning-bg); border-radius: 6px; padding: 10px; font-size: 12px; line-height: 1.5; margin: 0 0 12px; }
+.maturity-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 20px 0; }
+.maturity-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; background: var(--color-surface-elevated); color: var(--color-text-muted); border-radius: 10px; margin-bottom: 2px; }
+.maturity-empty > strong { color: var(--color-text); font-size: 14px; font-weight: 600; }
+.maturity-empty p { margin: 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.65; max-width: 44ch; }
+.maturity-empty-error .maturity-empty-icon { color: var(--color-warning-text); background: var(--color-warning-bg); }
 
 /* Deadline countdown card */
 .deadline-eyebrow {
@@ -780,10 +879,12 @@ function timeAgo(iso: string): string {
 .sub-danger { color: var(--color-danger); }
 .sub-warn   { color: var(--color-warning); }
 
-.maturity-domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.75rem 1rem; width: 100%; }
+.maturity-domains { display: grid; grid-template-columns: 1fr; gap: 16px; padding: 4px 0 18px; width: 100%; }
 .maturity-domain { min-width: 0; }
 .maturity-domain > div:first-child { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; font-size: 0.72rem; }
-.maturity-domain > div:first-child span { overflow: hidden; color: var(--color-text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.maturity-domain > div:first-child span { color: var(--color-text-muted); overflow-wrap: anywhere; }
+.maturity-domain strong { flex-shrink: 0; color: var(--color-text); font-weight: 500; }
+.maturity-domain small { font-weight: 400; color: var(--color-text-muted); }
 .maturity-track { height: 6px; overflow: hidden; border-radius: 999px; background: var(--color-surface-elevated); }
 .maturity-track span { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
 
@@ -987,10 +1088,9 @@ function timeAgo(iso: string): string {
   border-radius: 8px;
   background: var(--color-surface-elevated);
   border: 1px solid var(--color-border);
-  cursor: pointer;
   transition: border-color 0.12s;
 }
-.release-item:hover { border-color: var(--color-primary); }
+.release-item:focus-within { border-color: var(--color-primary); }
 
 .release-item-left { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
 
@@ -1124,10 +1224,7 @@ function timeAgo(iso: string): string {
 
 @media (max-width: 680px) {
   .kpi-strip           { grid-template-columns: 1fr 1fr; }
-  .conformance-panel { grid-template-columns: 1fr; padding: 1.25rem; }
   .maturity-domains { grid-template-columns: 1fr; }
-  .conf-pie-wrap { margin: 0 auto; }
-  .conf-copy { align-items: stretch; }
   .posture-hero        { grid-template-columns: 1fr; }
   .posture-ring-wrap   { margin: 0 auto; }
   .deadline-banner     { flex-direction: column; align-items: flex-start; gap: 0.4rem; }
