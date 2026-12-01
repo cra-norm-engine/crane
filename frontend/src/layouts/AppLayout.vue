@@ -46,6 +46,7 @@
       <AppHeader @toggle-sidebar="sidebarOpen = !sidebarOpen" />
 
       <main class="app-content">
+        <WelcomeBanner />
         <router-view />
       </main>
       <PageGuide />
@@ -56,6 +57,7 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
+import WelcomeBanner from "@/components/WelcomeBanner.vue";
 
 import AppHeader from "@/components/AppHeader.vue";
 import AppSidebar from "@/components/AppSidebar.vue";

@@ -36,6 +36,8 @@ export const useAuthStore = defineStore("auth", () => {
   const refreshToken = ref<string | null>(null);
   const user = ref<AuthUser | null>(null);
   const isInitialized = ref(false);
+  // Ephemeral UI state: restored sessions and token refreshes do not show the banner.
+  const welcomePending = ref(false);
 
   const isAuthenticated = computed(() => Boolean(accessToken.value));
   const userRoles = computed(() => user.value?.roles ?? []);
@@ -87,6 +89,7 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   function clearAuthState(): void {
+    welcomePending.value = false;
     accessToken.value = null;
     refreshToken.value = null;
     user.value = null;
@@ -103,7 +106,10 @@ export const useAuthStore = defineStore("auth", () => {
       refreshToken: refreshTokenValue,
       user: userData,
     });
+    welcomePending.value = true;
   }
+
+  function dismissWelcome(): void { welcomePending.value = false; }
 
   function logout(): void {
     clearAuthState();
@@ -135,6 +141,8 @@ export const useAuthStore = defineStore("auth", () => {
     refreshToken,
     user,
     isInitialized,
+    welcomePending,
+    dismissWelcome,
     isAuthenticated,
     userRoles,
     roles,

@@ -20,7 +20,7 @@ const user = {
   is_active: true, roles: [], permissions: [], auth_provider: 'local', must_change_password: false,
   preferences: { theme: 'light', timezone: 'UTC', date_format: 'YYYY-MM-DD', default_landing_page: 'my-tasks' },
 };
-const render = () => mount(LoginView, { global: { stubs: { AppLogo: true } } });
+const render = () => mount(LoginView, { global: { stubs: { AppLogo: true, LoginBackground: true } } });
 
 describe('Login page', () => {
   beforeEach(() => {
@@ -41,6 +41,7 @@ describe('Login page', () => {
 
   it('shows the published public credentials and fills the demo form', async () => {
     const wrapper = render();
+    expect(wrapper.get('.demo-details').attributes('open')).toBeUndefined();
     expect(wrapper.get('.demo-credentials').text()).toContain(demo.email);
     expect(wrapper.get('.demo-credentials').text()).toContain(demo.password);
     expect(wrapper.get('.demo-notice').text()).toContain('Shared public workspace');
@@ -110,7 +111,7 @@ describe('Login page', () => {
     expect(wrapper.find('.demo-account').exists()).toBe(false);
     expect((wrapper.get('#email').element as HTMLInputElement).value).toBe('');
     expect((wrapper.get('#password').element as HTMLInputElement).value).toBe('');
-    expect(wrapper.get('#login-heading').text()).toBe('Welcome to CRANE.');
+    expect(wrapper.get('#login-heading').text()).toBe('Sign in');
     wrapper.unmount();
   });
 });

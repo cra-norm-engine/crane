@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import LoginBackground from '@/components/LoginBackground.vue';
+
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+describe('Login background motion', () => {
+  it('moves nodes independently and keeps the connectors attached', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(.5);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => { frames.push(callback); return frames.length; }));
+    const cancel = vi.fn();
+    vi.stubGlobal('cancelAnimationFrame', cancel);
+    const wrapper = mount(LoginBackground);
+    const before = wrapper.findAll('foreignObject').map(node => node.attributes('x'));
+    frames[0](1000);
+    frames[1](3000);
+    await nextTick();
+    const nodes = wrapper.findAll('foreignObject');
+    expect(nodes.map(node => node.attributes('x'))).not.toEqual(before);
+    const x = Number(nodes[0].attributes('x')) + Number(nodes[0].attributes('width')) / 2;
+    const y = Number(nodes[0].attributes('y'));
+    expect(wrapper.get('.network-track path').attributes('d')).toMatch(new RegExp(`^M${x} ${y} C`.replaceAll('.', '\\.')));
+    const tracks = wrapper.findAll('.network-track path').map(path => path.attributes('d'));
+    expect(wrapper.findAll('.network-packet').map(path => path.attributes('d'))).toEqual(tracks);
+    wrapper.unmount();
+    expect(cancel).toHaveBeenLastCalledWith(3);
+  });
+  it('attaches a smoothed cursor node to the nearest objects and releases it on blur', async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => { frames.push(callback); return frames.length; }));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const wrapper = mount(LoginBackground);
+    vi.spyOn(wrapper.get('.cyber-network').element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1440, 900));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 300, pointerType: 'mouse' }));
+    frames[0](0);
+    await nextTick();
+    expect(wrapper.get('.cursor-core').attributes('cx')).toBe('200');
+    expect(wrapper.findAll('.cursor-network path')).toHaveLength(2);
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 1000, clientY: 600, pointerType: 'mouse' }));
+    frames[1](1000);
+    await nextTick();
+    const x = Number(wrapper.get('.cursor-core').attributes('cx'));
+    expect(x).toBeGreaterThan(200);
+    expect(x).toBeLessThan(1000);
+    const y = wrapper.get('.cursor-core').attributes('cy');
+    expect(wrapper.get('.cursor-network path').attributes('d')?.endsWith(`${x} ${y}`)).toBe(true);
+    window.dispatchEvent(new Event('blur'));
+    await nextTick();
+    expect(wrapper.find('.cursor-network').exists()).toBe(false);
+    wrapper.unmount();
+  });
+  it('does not start animation when reduced motion is requested', () => {
+    const request = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', request);
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+    const wrapper = mount(LoginBackground);
+    expect(request).not.toHaveBeenCalled();
+    expect(wrapper.findAll('foreignObject')).toHaveLength(6);
+    wrapper.unmount();
+  });
+});
