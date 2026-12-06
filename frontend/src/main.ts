@@ -10,6 +10,7 @@ import { createPinia } from "pinia"
 import App from "./App.vue"
 import router from "./router"
 import "./styles.css"
+import "./styles/risk-workspace.css"
 import { useAppStore } from "@/stores/app"
 
 const app = createApp(App)

@@ -8,14 +8,21 @@
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
 from datetime import date
 
 from sqlalchemy import Date, ForeignKey, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, UUIDTimestampMixin
 from app.models.enums import RiskItemStatus, RiskLevel
 
+
+if TYPE_CHECKING:
+    from app.models.risk_assessment import RiskAssessment
+    from app.models.user import User
+    from app.models.requirement_mapping import RequirementMapping
 
 class RiskItem(UUIDTimestampMixin, Base):
     __tablename__ = "risk_items"
@@ -25,6 +32,8 @@ class RiskItem(UUIDTimestampMixin, Base):
         nullable=False,
         index=True,
     )
+
+    system_review: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     title: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)

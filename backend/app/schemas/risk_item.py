@@ -12,11 +12,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.schemas.system_risk import SystemRiskReview
 from app.models.enums import RiskItemStatus, RiskLevel
 from app.schemas.common import ORMBaseModel, TimestampedRead
 
 
 class RiskItemCreate(BaseModel):
+    system_review: SystemRiskReview | None = None
     risk_assessment_id: UUID
     title: str = Field(min_length=1, max_length=255)
     description: str = Field(min_length=1)
@@ -33,6 +35,7 @@ class RiskItemCreate(BaseModel):
 
 
 class RiskItemUpdate(BaseModel):
+    system_review: SystemRiskReview | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, min_length=1)
     threat_scenario: str | None = Field(default=None, min_length=1)
@@ -48,6 +51,7 @@ class RiskItemUpdate(BaseModel):
 
 
 class RiskItemRead(TimestampedRead):
+    system_review: SystemRiskReview | None = None
     risk_assessment_id: UUID
     title: str
     description: str

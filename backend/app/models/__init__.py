@@ -12,6 +12,7 @@ from app.models.audit_log_event import AuditLogEvent
 from app.models.certification_record import CertificationRecord
 from app.models.change import Change, ChangeComplianceAction, SubstantialModificationAssessment
 from app.models.comment import Comment
+from app.models.component_profile import ComponentProfile
 from app.models.cvd_policy import CvdPolicy, CvdPolicyProduct
 from app.models.dependency_track import DependencyTrackConnection
 from app.models.evidence_item import EvidenceItem
@@ -75,6 +76,7 @@ from app.models.vulnerability_priority_policy import VulnerabilityPriorityPolicy
 from app.models.vulnerability_report import VulnerabilityReport
 
 __all__ = [
+    "ComponentProfile",
     "AnnexRequirement",
     "RequirementSource",
     "RequirementSourceProduct",

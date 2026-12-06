@@ -125,7 +125,7 @@ describe("Error Handler", () => {
 
       // userMessage should be user-friendly for NOT_FOUND
       expect(error.userMessage).toBeDefined()
-      expect(error.userMessage.length).toBeGreaterThan(0)
+      expect((error.userMessage?.length ?? 0)).toBeGreaterThan(0)
     })
 
     it("uses error message as userMessage if no mapping exists", () => {

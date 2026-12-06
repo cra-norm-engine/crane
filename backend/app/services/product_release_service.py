@@ -275,6 +275,11 @@ class ProductReleaseService:
 
     def delete_release(self, release_id: UUID, actor: object) -> None:
         release = self.repository.get_or_404(release_id)
+        from sqlalchemy import select
+        from app.models.risk_assessment import RiskAssessment
+        from app.core.exceptions import ConflictException
+        if self.db.scalar(select(RiskAssessment.id).where(RiskAssessment.product_release_id == release_id, RiskAssessment.status == "approved").limit(1)):
+            raise ConflictException("Approved risk assessment evidence must be retained. This record cannot be deleted.")
         self.repository.delete(release)
         create_audit_event(
             self.db,

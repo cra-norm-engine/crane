@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import json
+
 import hashlib
 import io
 import zipfile
@@ -18,7 +20,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.audit import create_audit_event, snapshot_model
-from app.core.config import settings
 from app.core.exceptions import ConflictException, NotFoundException
 from app.models.artifact import ArtifactProductLink
 from app.models.enums import (
@@ -141,9 +142,21 @@ class ReleaseGateService:
     ) -> dict:
         release = self.release_repository.get_or_404(product_release_id)
         gate = self.gate_repository.get_or_404_by_product_release_id(product_release_id)
+        self.db.scalar(select(ProductRelease).where(ProductRelease.id == product_release_id).with_for_update())
+        gate = self.db.scalar(select(ReleaseGate).where(ReleaseGate.id == gate.id).with_for_update().execution_options(populate_existing=True))
+        if gate.status == ReleaseGateWorkflowStatus.approved:
+            raise ConflictException("The approved gate is frozen.")
         self._refresh_gate_status(gate)
         if any(item.is_required and item.status not in {ArtifactReviewDecision.accepted, ArtifactReviewDecision.waived} for item in gate.items):
             raise ConflictException("All required gate items must be accepted or waived before gate approval.")
+
+        from app.services.system_risk_service import lock_assessment, SystemRiskService
+        if not gate.risk_assessment_id:
+            raise ConflictException("Select an approved risk assessment for this release before approval.")
+        risk_assessment = lock_assessment(self.db, gate.risk_assessment_id)
+        if risk_assessment.product_release_id != product_release_id or risk_assessment.status != "approved":
+            raise ConflictException("The selected risk assessment must be approved and cover this release.")
+        SystemRiskService(self.db).validate_approval(risk_assessment)
 
         # CRA Art. 13(2) + Annex I Part I §2(a): block approval if any exploitable vulnerabilities remain.
         if release.has_known_exploitable_vulnerabilities:
@@ -187,7 +200,7 @@ class ReleaseGateService:
         gate.bundle_generated_at = datetime.now(UTC)
 
         # Generate and store the compliance snapshot
-        gate.snapshot_json = self._generate_snapshot(gate)
+        gate.snapshot_json = {**self._generate_snapshot(gate), "risk_assessment_id": str(risk_assessment.id), "risk_assessment": risk_assessment.approval_snapshot_json}
         self.db.flush()
 
         create_audit_event(
@@ -607,6 +620,29 @@ class ReleaseGateService:
                             zi.compress_type = zipfile.ZIP_DEFLATED
                             zf.writestr(zi, file_path.read_bytes())
 
+            if gate.risk_assessment_id:
+                from app.models.risk_assessment import RiskAssessment
+                assessment = self.db.get(RiskAssessment, gate.risk_assessment_id)
+                if assessment and assessment.approval_snapshot_json:
+                    zi = zipfile.ZipInfo("risk_assessment.json", date_time=_fixed_ts)
+                    zi.compress_type = zipfile.ZIP_DEFLATED
+                    zf.writestr(zi, json.dumps(assessment.approval_snapshot_json, sort_keys=True, default=str, indent=2))
+                    sources = assessment.approval_snapshot_json.get("sources") or {}
+                    evidence = {row["id"]: row for row in sources.get("verification", {}).values()}
+                    evidence.update({row["id"]: row for row in sources.get("claims", {}).values() if row.get("artifact_id")})
+                    for revision_id, expected in sorted(evidence.items()):
+                        revision = self.revision_repository.get_by_id(UUID(revision_id))
+                        if not revision or not revision.storage_path or not expected.get("sha256"):
+                            continue
+                        path = Path(revision.storage_path)
+                        if not path.is_file() or self.artifact_service._hash_file(path) != expected["sha256"]:
+                            raise ConflictException("Retained system assessment evidence is missing or has changed.")
+                        filename = Path((revision.original_filename or path.name).replace("\\", "/")).name or "evidence"
+                        zi = zipfile.ZipInfo(f"system_evidence/{revision_id}/{filename}", date_time=_fixed_ts)
+                        zi.compress_type = zipfile.ZIP_DEFLATED
+                        zf.writestr(zi, path.read_bytes())
+
+
             if external_refs:
                 lines = ["# External References\n\n"]
                 for ref in external_refs:
@@ -628,6 +664,7 @@ class ReleaseGateService:
         return zip_bytes, sha256
 
     def _unique_arc_name(self, base_name: str, seen: set[str]) -> str:
+        base_name = Path(base_name.replace("\\", "/")).name or "evidence"
         if base_name not in seen:
             return base_name
         stem, _, ext = base_name.rpartition(".")
@@ -762,7 +799,6 @@ class ReleaseGateService:
 
     def _generate_snapshot(self, gate: ReleaseGate) -> dict:
         """Generate a compliance snapshot capturing the frozen state of all gate items and evidence at approval time."""
-        import json
         snapshot = {
             "approved_at": gate.approved_at.isoformat() if gate.approved_at else None,
             "approved_by_user_id": str(gate.approved_by_user_id) if gate.approved_by_user_id else None,
@@ -930,6 +966,7 @@ class ReleaseGateService:
                 "approved_by_user": self._user_summary_payload(gate.approved_by_user),
                 "bundle_sha256": gate.bundle_sha256,
                 "bundle_generated_at": gate.bundle_generated_at,
+                "risk_assessment_id": gate.risk_assessment_id,
                 "snapshot_json": gate.snapshot_json,
                 "created_at": gate.created_at,
                 "updated_at": gate.updated_at,

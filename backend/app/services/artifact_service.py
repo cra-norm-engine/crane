@@ -472,6 +472,14 @@ class ArtifactService:
         """
         artifact = self.artifact_repository.get_or_404(artifact_id)
 
+        from sqlalchemy import Text
+        from app.models.risk_assessment import RiskAssessment
+        referenced = self.db.scalar(select(RiskAssessment.id).where(
+            RiskAssessment.composition_sources_json.cast(Text).contains(str(artifact.id))
+            | RiskAssessment.approval_snapshot_json.cast(Text).contains(str(artifact.id))
+        ).limit(1))
+        if referenced:
+            raise ConflictException("Artifact is retained as evidence in a system risk assessment.")
         if artifact.legal_hold:
             raise ConflictException("Artifact is under legal hold and cannot be deleted.")
         if artifact.retention_until and date.today() < artifact.retention_until:

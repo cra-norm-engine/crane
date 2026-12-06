@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.services.system_risk_service import lock_assessment, guard_risk_evidence
 from app.core.annex_i_catalog import sync_annex_i_requirements
 from app.core.exceptions import (
     AppException,
@@ -620,6 +621,8 @@ class RequirementMappingService:
 
         if payload.risk_item_id is not None:
             risk_item = self.risk_item_repository.get_by_id(payload.risk_item_id)
+            if risk_item:
+                lock_assessment(self.db, risk_item.risk_assessment_id, draft=True, actor_id=actor_user_id)
             if risk_item is None:
                 raise ValueError("Risk item not found.")
             self._validate_risk_scope(payload.product_release_id, risk_item)
@@ -661,6 +664,7 @@ class RequirementMappingService:
         user_agent: str | None = None,
     ) -> RequirementMapping:
         mapping = self.get(mapping_id)
+        guard_risk_evidence(self.db, mapping_id=mapping.id, actor_id=actor_user_id)
         self._assert_not_locked(mapping.product_release_id)
         before = self._snapshot(mapping)
         self.invalidate_validation(mapping.product_release_id, mapping.annex_requirement_id)
@@ -675,6 +679,8 @@ class RequirementMappingService:
 
         if "risk_item_id" in update_data and update_data["risk_item_id"] is not None:
             risk_item = self.risk_item_repository.get_by_id(update_data["risk_item_id"])
+            if risk_item:
+                lock_assessment(self.db, risk_item.risk_assessment_id, draft=True, actor_id=actor_user_id)
             if risk_item is None:
                 raise ValueError("Risk item not found.")
             self._validate_risk_scope(mapping.product_release_id, risk_item)
@@ -714,6 +720,7 @@ class RequirementMappingService:
         user_agent: str | None = None,
     ) -> None:
         mapping = self.get(mapping_id)
+        guard_risk_evidence(self.db, mapping_id=mapping.id, actor_id=actor_user_id)
         self._assert_not_locked(mapping.product_release_id)
         before = self._snapshot(mapping)
         self.invalidate_validation(mapping.product_release_id, mapping.annex_requirement_id)
@@ -745,6 +752,7 @@ class RequirementMappingService:
                 "Artifact traceability links are not available yet. Apply the latest database migration and retry."
             )
         mapping = self.get(mapping_id)
+        guard_risk_evidence(self.db, mapping_id=mapping.id, actor_id=actor_user_id)
         self._assert_not_locked(mapping.product_release_id)
         artifact = self.artifact_repository.get_or_404(artifact_id)
         release = self.db.get(ProductRelease, mapping.product_release_id)
@@ -797,6 +805,7 @@ class RequirementMappingService:
                 "Artifact traceability links are not available yet. Apply the latest database migration and retry."
             )
         mapping = self.get(mapping_id)
+        guard_risk_evidence(self.db, mapping_id=mapping.id, actor_id=actor_user_id)
         self._assert_not_locked(mapping.product_release_id)
         link = self.db.scalar(
             select(RequirementMappingArtifactLink).where(

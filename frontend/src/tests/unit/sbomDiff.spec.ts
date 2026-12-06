@@ -60,7 +60,7 @@ describe("sbomDiff utilities", () => {
       }
       const diff = extractDiffData(findings)
       expect(diff.added).toHaveLength(1)
-      expect(diff.added[0].name).toBe("axios")
+      expect(diff.added[0]).toMatchObject({ name: "axios" })
     })
 
     it("extracts added components from 'additions' key", () => {
@@ -69,7 +69,7 @@ describe("sbomDiff utilities", () => {
       }
       const diff = extractDiffData(findings)
       expect(diff.added).toHaveLength(1)
-      expect(diff.added[0].name).toBe("typescript")
+      expect(diff.added[0]).toMatchObject({ name: "typescript" })
     })
 
     it("extracts removed components from 'removed' key", () => {
@@ -78,7 +78,7 @@ describe("sbomDiff utilities", () => {
       }
       const diff = extractDiffData(findings)
       expect(diff.removed).toHaveLength(1)
-      expect(diff.removed[0].name).toBe("old-lib")
+      expect(diff.removed[0]).toMatchObject({ name: "old-lib" })
     })
 
     it("extracts removed components from 'deleted_components' key", () => {
@@ -172,7 +172,7 @@ describe("sbomDiff utilities", () => {
       }
       const diff = extractDiffData(findings)
       expect(diff.added).toHaveLength(1)
-      expect(diff.added[0].name).toBe("preferred")
+      expect(diff.added[0]).toMatchObject({ name: "preferred" })
     })
   })
 })

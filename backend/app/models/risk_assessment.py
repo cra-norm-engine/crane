@@ -8,14 +8,22 @@
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
 from datetime import datetime
 
 from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint  # Text needed for rejection_reason
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, UUIDTimestampMixin
 from app.models.enums import RiskAssessmentStatus
 
+
+if TYPE_CHECKING:
+    from app.models.product import Product, ProductRelease
+    from app.models.user import User
+    from app.models.risk_item import RiskItem
+    from app.models.evidence_item import EvidenceItem
 
 class RiskAssessment(UUIDTimestampMixin, Base):
     __tablename__ = "risk_assessments"
@@ -69,6 +77,12 @@ class RiskAssessment(UUIDTimestampMixin, Base):
     # rejection_reason is populated when a reviewer rejects the assessment and
     # the status is rolled back to draft so the owner can revise and re-submit.
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    contributors_json: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    composition_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    composition_sources_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    approval_snapshot_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    author_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
 
     product: Mapped["Product"] = relationship(
         "Product",

@@ -23,6 +23,8 @@ silently omitting it.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import logging
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -220,12 +222,14 @@ class ReleaseReportService:
         approver = self.db.get(User, latest.reviewer_user_id) if latest.reviewer_user_id else None
         # Detailed risk register, ordered most-severe first.
         items = sorted(
-            latest.risk_items,
+            [SimpleNamespace(**row) for row in latest.approval_snapshot_json["risk_items"]] if latest.approval_snapshot_json else latest.risk_items,
             key=lambda it: _RISK_RANK.get(str(it.risk_level), 0),
             reverse=True,
         )
         item_rows = [
             {
+                "id": str(it.id),
+                "system_review": getattr(it, "system_review", None),
                 "title": it.title,
                 "threat": it.threat_scenario,
                 "asset": it.asset_affected,
@@ -242,12 +246,15 @@ class ReleaseReportService:
         ]
         return {
             "available": True,
+            "architecture_analysis": (latest.approval_snapshot_json or {}).get("architecture_analysis"),
+            "composition": (latest.approval_snapshot_json or {}).get("composition"),
+            "assessment_id": str(latest.id),
             "methodology": latest.methodology,
             "summary": latest.summary,
             "status": _fmt_status(str(latest.status)),
             "approved_by": approver.email if approver else None,
             "approved_at": _fmt_date(latest.approved_at),
-            "item_count": len(latest.risk_items),
+            "item_count": len(items),
             "title": latest.title,
             "count": len(assessments),
             "items": item_rows,
@@ -669,14 +676,15 @@ class ReleaseReportService:
         )
 
     def _get_risk_assessments(self, release_id: UUID) -> list[RiskAssessment]:
-        return list(
-            self.db.scalars(
-                select(RiskAssessment)
-                .where(RiskAssessment.product_release_id == release_id)
-                .options(selectinload(RiskAssessment.risk_items))
-                .order_by(RiskAssessment.created_at.desc())
-            ).all()
-        )
+        gate = self.db.scalar(select(ReleaseGate).where(ReleaseGate.product_release_id == release_id))
+        if not gate or not gate.risk_assessment_id:
+            return []
+        assessment = self.db.scalar(select(RiskAssessment).where(
+            RiskAssessment.id == gate.risk_assessment_id,
+            RiskAssessment.product_release_id == release_id,
+            RiskAssessment.status == "approved",
+        ).options(selectinload(RiskAssessment.risk_items)))
+        return [assessment] if assessment else []
 
     def _get_sbom_records(self, release_id: UUID) -> list[SbomRecord]:
         return list(

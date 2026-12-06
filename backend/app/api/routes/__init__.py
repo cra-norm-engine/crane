@@ -26,6 +26,7 @@ from app.api.routes.remote_processing_elements import router as remote_processin
 from app.api.routes.requirement_mappings import router as requirement_mappings_router
 from app.api.routes.risk_assessments import router as risk_assessments_router
 from app.api.routes.risk_items import router as risk_items_router
+from app.api.routes.component_profiles import router as component_profiles_router
 from app.api.routes.security_updates import router as security_updates_router
 from app.api.routes.certification_records import router as certification_records_router
 from app.api.routes.changes import router as changes_router
@@ -173,3 +174,5 @@ api_router.include_router(maturity_router, prefix="/maturity-assessments", tags=
 api_router.include_router(supplier_assessments_router, prefix="/supplier-assurance", tags=["supplier-assurance"])
 
 api_router.include_router(support_advisor_router)
+
+api_router.include_router(component_profiles_router, prefix="/component-profiles", tags=["component-profiles"])

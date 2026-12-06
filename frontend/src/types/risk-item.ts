@@ -1,3 +1,4 @@
+import type { SystemRiskReview } from "@/types/system-risk";
 // CRANE — CRA Norm Engine
 // Copyright (C) 2026 Ali Mohammad Hosseini
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -14,6 +15,7 @@ export type RiskItemStatus =
   | "closed";
 
 export interface RiskItemRead {
+  system_review?: SystemRiskReview | null;
   id: string;
   risk_assessment_id: string;
   title: string;
@@ -42,6 +44,7 @@ export interface RiskItemSummaryRead {
 }
 
 export interface RiskItemCreate {
+  system_review?: SystemRiskReview | null;
   risk_assessment_id: string;
   title: string;
   description: string;
@@ -57,6 +60,7 @@ export interface RiskItemCreate {
 }
 
 export interface RiskItemUpdate {
+  system_review?: SystemRiskReview | null;
   title?: string;
   description?: string;
   threat_scenario?: string;

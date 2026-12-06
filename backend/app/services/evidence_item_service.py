@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.services.system_risk_service import guard_risk_evidence
 from app.models.audit_log_event import AuditLogEvent
 from app.models.enums import AuditActionType, AuditStatus, EntityType
 from app.models.evidence_item import EvidenceItem
@@ -58,6 +59,7 @@ class EvidenceItemService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> EvidenceItem:
+        guard_risk_evidence(self.db, assessment_id=payload.risk_assessment_id, mapping_id=payload.requirement_mapping_id, actor_id=actor_user_id)
         evidence_item = EvidenceItem(
             product_release_id=payload.product_release_id,
             risk_assessment_id=payload.risk_assessment_id,
@@ -97,9 +99,11 @@ class EvidenceItemService:
         user_agent: str | None = None,
     ) -> EvidenceItem:
         evidence_item = self.get(evidence_item_id)
+        guard_risk_evidence(self.db, assessment_id=evidence_item.risk_assessment_id, mapping_id=evidence_item.requirement_mapping_id, actor_id=actor_user_id)
         before = self._snapshot(evidence_item)
 
         update_data = payload.model_dump(exclude_unset=True)
+        guard_risk_evidence(self.db, assessment_id=update_data.get("risk_assessment_id"), mapping_id=update_data.get("requirement_mapping_id"), actor_id=actor_user_id)
         for field_name, value in update_data.items():
             setattr(evidence_item, field_name, value)
 
@@ -146,6 +150,7 @@ class EvidenceItemService:
         user_agent: str | None = None,
     ) -> None:
         evidence_item = self.get(evidence_item_id)
+        guard_risk_evidence(self.db, assessment_id=evidence_item.risk_assessment_id, mapping_id=evidence_item.requirement_mapping_id, actor_id=actor_user_id)
         before = self._snapshot(evidence_item)
 
         self.evidence_item_repository.delete(evidence_item)

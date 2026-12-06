@@ -249,14 +249,19 @@ def _release_steps(
     steps.append(_step(spec_by_id["create_release"], JourneyStepStatus.complete,
                        "Open release", "release-gate", rid))
 
-    # Risk assessment — complete when any linked assessment is approved.
+    # Risk assessment — complete when an approved baseline is selected for this release.
     # Deep-link to the specific assessment when one exists; otherwise to the
     # risk-assessments list where a new one is created.
     assessments = list(release.risk_assessments)
     approved = [a for a in assessments if a.status == RiskAssessmentStatus.approved]
     pending = [a for a in assessments if a.status != RiskAssessmentStatus.approved]
-    if approved:
+    selected_id = getattr(release.release_gate, "risk_assessment_id", None)
+    selected = next((assessment for assessment in approved if assessment.id == selected_id), None)
+    if selected:
         ra_status = JourneyStepStatus.complete
+        ra_route, ra_params = "risk-assessment-detail", {"assessmentId": str(selected.id)}
+    elif approved:
+        ra_status = JourneyStepStatus.in_progress
         ra_route, ra_params = "risk-assessment-detail", {"assessmentId": str(approved[0].id)}
     elif pending:
         ra_status = JourneyStepStatus.in_progress
@@ -265,7 +270,7 @@ def _release_steps(
         ra_status = JourneyStepStatus.todo
         ra_route, ra_params = "risk-assessments", {}
     steps.append(_step(spec_by_id["risk_assessment"], ra_status,
-                       "Complete risk assessment", ra_route, ra_params))
+                       "Select approved assessment for release" if approved and not selected else "Complete risk assessment", ra_route, ra_params))
 
     # Annex I mapping — deep-link to the matrix pre-filtered to this product+release.
     if annex_total == 0:

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
 from datetime import date, datetime
 
 from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
@@ -17,6 +18,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, UUIDTimestampMixin
 from app.models.enums import ArtifactReviewDecision, ReleaseGateItemCode, ReleaseGateWorkflowStatus
 
+
+if TYPE_CHECKING:
+    from app.models.product import ProductRelease
+    from app.models.user import User
+    from app.models.artifact import ArtifactRevision
 
 class ReleaseGate(UUIDTimestampMixin, Base):
     __tablename__ = "release_gates"
@@ -34,6 +40,8 @@ class ReleaseGate(UUIDTimestampMixin, Base):
         default=ReleaseGateWorkflowStatus.draft,
         index=True,
     )
+    risk_assessment_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("risk_assessments.id", ondelete="RESTRICT"), nullable=True)
+
     submitted_at: Mapped[datetime | None] = mapped_column(nullable=True)
     submitted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),

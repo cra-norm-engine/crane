@@ -268,6 +268,8 @@ class ProductDataService:
             if release_id and release_id not in release_ids:
                 result.issues.append(ProductDataIssue(level="will_skip", path=f"{path}.product_release_id", message="Unknown release link will be removed"))
                 release_id = None
+            if assessment.get("composition_json"):
+                result.issues.append(ProductDataIssue(level="will_skip", path=f"{path}.composition_json", message="System architecture, component references and verification must be rebuilt against this installation's releases and evidence. The original bundle retains the source baseline."))
             payload = dict(assessment)
             payload.update({
                 "product_id": UUID(int=0),
@@ -283,6 +285,7 @@ class ProductDataService:
                 source_risk_items = []
             for item_index, item in enumerate(source_risk_items):
                 item_payload = dict(item)
+                item_payload["system_review"] = None  # Verification references are installation-specific.
                 item_payload.update({"risk_assessment_id": UUID(int=0), "owner_user_id": None, "status": RiskItemStatus.open})
                 valid_item = self._validated(RiskItemCreate, item_payload, f"{path}.risk_items[{item_index}]", result)
                 if valid_item:
@@ -527,6 +530,8 @@ class ProductDataService:
                     "product_id": product.id,
                     "product_release_id": release_map.get(source_release_id),
                     "system_version": system_version,
+                    "author_user_id": actor_id,
+                    "contributors_json": [str(actor_id)],
                 })
                 assessment = RiskAssessment(**data)
                 self.db.add(assessment)

@@ -243,22 +243,25 @@ def test_report_and_readiness_follow_reviewed_essential_proof(trace_context):
     from app.services.product_readiness_service import ProductReadinessService
     from app.services.release_report_service import ReleaseReportService
 
+    from app.models.enums import AnnexPart
+
     db, owner, _, release, _, _, essentials = trace_context
-    _, requirement = technical(trace_context, targets=essentials[:1])
+    essential = next(item for item in essentials if item.annex_part == AnnexPart.part_i)
+    _, requirement = technical(trace_context, targets=[essential])
     service = RequirementMappingService(db)
     service.select_requirements(release.id, [requirement.id], actor_user_id=owner.id)
     scope_and_risk(trace_context, requirement.id)
-    scope_and_risk(trace_context, essentials[0].id, evidence=False)
+    scope_and_risk(trace_context, essential.id, evidence=False)
     validate(trace_context, requirement.id)
     report = ReleaseReportService(db)._annex_sections(release.id)
     assert len(report["part1"] + report["part2"]) == len(essentials)
-    entry = next(e for e in report["part1"] if e["code"] == essentials[0].code)
+    entry = next(e for e in report["part1"] if e["code"] == essential.code)
     assert entry["bucket"] == "partial"
     assert ProductReadinessService(db)._build_release_readiness(release, set()).coverage.met == 0
-    validate(trace_context, essentials[0].id)
+    validate(trace_context, essential.id)
     assert ProductReadinessService(db)._build_release_readiness(release, set()).coverage.met == 1
     report = ReleaseReportService(db)._annex_sections(release.id)
-    entry = next(e for e in report["part1"] if e["code"] == essentials[0].code)
+    entry = next(e for e in report["part1"] if e["code"] == essential.code)
     assert entry["bucket"] == "compliant"
     assert "revision 1" in entry["linked_artifacts"][0]
 

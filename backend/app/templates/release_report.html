@@ -314,6 +314,29 @@
     <tr><td class="k">Approved by / date</td><td>{{ v(risk.approved_by) }} · {{ risk.approved_at }}</td></tr>
     <tr><td class="k">Risk items modelled</td><td>{{ risk.item_count }}</td></tr>
   </table>
+  {% if risk.composition %}
+  <h3>System integration assessment</h3>
+  <p>{{ risk.composition.intended_purpose }}</p>
+  <p><strong>Boundary:</strong> {{ risk.composition.boundary }}</p>
+  <p><strong>Deployment:</strong> {{ risk.composition.deployment_conditions }}</p>
+  <table class="req"><thead><tr><th>Instance</th><th>Version and configuration</th><th>Zone</th></tr></thead><tbody>
+  {% for c in risk.composition.components %}<tr><td>{{ c.key }} — {{ c.name }}{% if c.profile_snapshot %}<br>Profile: {{ c.profile_snapshot.name }} · revision {{ c.profile_snapshot.revision }}{% endif %}{% if c.assessment_source_id %}<br>Component assessment: {{ c.assessment_source_id }}{% endif %}</td><td>{{ c.version }} — {{ c.configuration }}</td><td>{{ c.zone }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if risk.composition.zones %}
+  <h3>Declared security zones and trust boundaries</h3>
+  {% for zone in risk.composition.zones %}<p>{{ zone.name }}: target {{ zone.target_security_level }}, trust {{ zone.trust_level }}. {{ zone.description }}</p>{% endfor %}
+  {% for boundary in risk.composition.trust_boundaries %}<p>Boundary {{ boundary.name }}: zones {{ boundary.zone_keys | join(', ') }}; additional assets {{ boundary.component_keys | join(', ') }}.</p>{% endfor %}
+  {% for conduit in risk.composition.conduits %}<p>Conduit {{ conduit.name }}: {{ conduit.source_zone }} → {{ conduit.target_zone }}. Permitted traffic: {{ conduit.permitted_traffic }}. Enforcement: {{ conduit.enforcement_keys | join(', ') }}.</p>{% endfor %}
+  {% endif %}
+  {% if risk.architecture_analysis %}<h3>Architecture analysis findings</h3><p>These are model-derived review priorities, not exploit probabilities or final risk ratings.</p>{% for finding in risk.architecture_analysis.findings %}<p>{{ finding.rule }} · {{ finding.title }}: {{ finding.explanation }} {{ finding.recommendation }}</p>{% endfor %}{% endif %}
+  <h3>Interfaces and dependencies</h3>
+  {% for i in risk.composition.interfaces %}<p>{{ i.key }}: {{ i.source }} → {{ i.target }} ({{ i.protocol }}): {{ i.purpose }}</p>{% endfor %}
+  <h3>Component evidence applicability</h3>
+  {% for c in risk.composition.claims %}<p><strong>{{ c.key }}:</strong> {{ c.claim }} — {{ c.disposition }}. Source: {{ c.source_locator }}. Assumptions: {{ c.assumptions }} ({{ c.assumption_status }}). {{ c.rationale }}</p>{% endfor %}
+  <h3>Integration coverage review</h3>
+  {% for c in risk.composition.coverage %}<p>{{ c.key }}: {{ c.disposition }} — {{ c.rationale }}. Risks: {{ c.risk_item_ids | join(', ') }}</p>{% endfor %}
+  <p><strong>System residual-risk conclusion:</strong> {{ risk.composition.residual_conclusion }}</p>
+  {% endif %}
   {% if risk.summary %}<p class="intro">{{ risk.summary }}</p>{% endif %}
   {% if risk['items'] %}
   <h3>Risk register</h3>
@@ -324,8 +347,13 @@
       <tr>
         <td>
           <strong>{{ it.title }}</strong><br>
+          <span class="muted">Risk reference: {{ it.id }}</span><br>
           <span class="muted">Threat: {{ it.threat }} · Asset: {{ it.asset }}</span><br>
           <span class="muted">Mitigation: {{ it.mitigation }}</span>
+          {% if it.system_review %}<br><span class="muted">System consequence: {{ it.system_review.consequence }}<br>
+          Likelihood reasoning: {{ it.system_review.likelihood_reason }}<br>
+          Residual reasoning: {{ it.system_review.residual_reason }} · Evidence confidence: {{ it.system_review.confidence }}<br>
+          Verification references: {{ it.system_review.verification_revision_ids | join(', ') }}</span>{% endif %}
         </td>
         <td>{{ it.likelihood }}</td>
         <td>{{ it.impact }}</td>
@@ -337,7 +365,7 @@
     </tbody>
   </table>
   {% endif %}
-  {% else %}<p class="intro">No risk assessment recorded for this release.</p>{% endif %}
+  {% else %}<p class="intro">No approved risk assessment selected for this release.</p>{% endif %}
 </div>
 
 {# ============================ 05 ANNEX I PART I ============================ #}

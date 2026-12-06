@@ -103,6 +103,11 @@ class ProductService:
 
     def delete_product(self, product_id: UUID, actor: object) -> None:
         product = self.repository.get_or_404(product_id)
+        from sqlalchemy import select
+        from app.models.risk_assessment import RiskAssessment
+        from app.core.exceptions import ConflictException
+        if self.db.scalar(select(RiskAssessment.id).where(RiskAssessment.product_id == product_id, RiskAssessment.status == "approved").limit(1)):
+            raise ConflictException("Approved risk assessment evidence must be retained. This record cannot be deleted.")
 
         # Snapshot the full record into the append-only audit ledger *before* the
         # hard delete, so the deleted product remains recoverable and tamper-evident.

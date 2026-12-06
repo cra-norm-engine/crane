@@ -358,7 +358,7 @@ async function loadSidebarData(): Promise<void> {
 
 const ROUTE_GROUP_MAP: Record<string, string> = {
   products: "product", "product-detail": "product", "release-gate": "product",
-  "sbom-records": "product", "risk-assessments": "product", "risk-assessment-detail": "product", "annex-matrix": "product",
+  "sbom-records": "product", "component-library": "product", "system-modeler": "product", "risk-assessments": "product", "risk-assessment-detail": "product", "annex-matrix": "product",
   "vulnerability-handling": "security", "security-updates": "security", changes: "security",
   "lifecycle-notifications": "security", "support-hub": "security",
   "supplier-assurance": "supply-chain", "supplier-assessment-detail": "supply-chain", "third-party-component-detail": "supply-chain",

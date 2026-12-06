@@ -12,6 +12,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.services.system_risk_service import lock_assessment
 from app.core.audit import snapshot_model
 from app.models.audit_log_event import AuditLogEvent
 from app.models.enums import AuditActionType, AuditStatus, EntityType
@@ -42,7 +43,9 @@ class RiskItemService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> RiskItem:
+        lock_assessment(self.db, payload.risk_assessment_id, draft=True, actor_id=actor_user_id)
         risk_item = RiskItem(
+            system_review=payload.system_review.model_dump(mode="json") if payload.system_review else None,
             risk_assessment_id=payload.risk_assessment_id,
             title=payload.title,
             description=payload.description,
@@ -88,9 +91,12 @@ class RiskItemService:
         user_agent: str | None = None,
     ) -> RiskItem:
         risk_item = self.get(risk_item_id)
+        lock_assessment(self.db, risk_item.risk_assessment_id, draft=True, actor_id=actor_user_id)
 
         before = self._snapshot(risk_item)
         update_data = payload.model_dump(exclude_unset=True)
+        if payload.system_review is not None:
+            update_data["system_review"] = payload.system_review.model_dump(mode="json")
 
         for field_name, value in update_data.items():
             setattr(risk_item, field_name, value)
@@ -126,6 +132,7 @@ class RiskItemService:
         user_agent: str | None = None,
     ) -> None:
         risk_item = self.get(risk_item_id)
+        lock_assessment(self.db, risk_item.risk_assessment_id, draft=True, actor_id=actor_user_id)
         # Full snapshot into the append-only ledger *before* the hard delete so the
         # deleted risk item stays recoverable and tamper-evident. Uses the shared
         # snapshot_model helper (consistent shape across all snapshot-on-delete sites).
@@ -147,6 +154,7 @@ class RiskItemService:
 
     def _snapshot(self, risk_item: RiskItem) -> dict[str, Any]:
         return {
+            "system_review": risk_item.system_review,
             "id": str(risk_item.id),
             "risk_assessment_id": str(risk_item.risk_assessment_id),
             "title": risk_item.title,

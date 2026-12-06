@@ -12,10 +12,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from app.models.enums import RiskAssessmentStatus
 from app.schemas.common import TimestampedRead
-from app.models.enums import EvidenceType, RiskAssessmentStatus, RiskItemStatus, RiskLevel
-from app.schemas.common import ORMBaseModel
+from app.models.enums import EvidenceType, RiskAssessmentStatus
+from app.schemas.risk_item import RiskItemRead
+from app.schemas.requirement_mapping import RequirementMappingRead
 class RiskAssessmentBase(BaseModel):
     product_id: UUID
     product_release_id: UUID | None = None
@@ -33,6 +33,7 @@ class RiskAssessmentCreate(RiskAssessmentBase):
 
 
 class RiskAssessmentUpdate(BaseModel):
+    user_version: str | None = Field(default=None, max_length=100)
     product_release_id: UUID | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
     status: RiskAssessmentStatus | None = None
@@ -62,6 +63,7 @@ class RiskAssessmentApproveRequest(BaseModel):
 
 
 class RiskAssessmentRead(RiskAssessmentBase, TimestampedRead):
+    composition_json: dict | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -98,16 +100,8 @@ class RiskAssessmentRejectRequest(BaseModel):
         description="Required explanation for rejection; must be at least 5 characters.",
     )
 
-class RiskItemSummaryRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    title: str
-    risk_level: RiskLevel
-    status: RiskItemStatus
-    owner_user_id: UUID | None
-    created_at: datetime
-    updated_at: datetime
+class RiskItemSummaryRead(RiskItemRead):
+    requirement_mappings: list[RequirementMappingRead] = Field(default_factory=list)
 
 
 class EvidenceItemSummaryRead(BaseModel):

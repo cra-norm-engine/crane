@@ -29,7 +29,7 @@
         aria-modal="true"
         :aria-labelledby="titleId"
         @click.self="handleBackdropClick"
-        @keydown.esc="close"
+        @keydown.esc.stop.prevent="close"
       >
         <!-- ── Modal panel ────────────────────────────── -->
         <div
@@ -84,13 +84,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted } from "vue";
+import { ref, watch, onMounted, onUnmounted, useId } from "vue";
 
 /* ── Unique ID for aria-labelledby ───────────────── */
 /* Each modal instance gets its own ID so multiple modals
    on the same page don't share aria attributes. */
-let idCounter = 0;
-const titleId = `modal-title-${++idCounter}`;
+const titleId = `modal-title-${useId()}`;
 
 /* ── Props ───────────────────────────────────────── */
 const props = withDefaults(
@@ -165,6 +164,10 @@ function handleGlobalKeyDown(e: KeyboardEvent): void {
 /* Register/deregister the global Escape listener */
 onMounted(() => {
   document.addEventListener("keydown", handleGlobalKeyDown);
+  if (props.modelValue) {
+    document.body.style.overflow = "hidden";
+    setTimeout(() => panelRef.value?.focus(), 50);
+  }
 });
 
 onUnmounted(() => {

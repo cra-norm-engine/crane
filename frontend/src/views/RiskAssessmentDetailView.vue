@@ -30,7 +30,7 @@
         <div class="form-row">
           <label class="field">
             <span class="field-label">Status</span>
-            <select v-model="editForm.status" class="select">
+            <select v-model="editForm.status" class="select" disabled>
               <option value="">No change</option>
               <option v-for="option in assessmentStatuses" :key="option" :value="option">
                 {{ option }}
@@ -70,14 +70,6 @@
           <button class="button secondary" type="button" @click="showEditModal = false">Cancel</button>
           <button class="button" type="submit" :disabled="savingAssessment">
             {{ savingAssessment ? "Saving..." : "Save Changes" }}
-          </button>
-          <button
-            class="button"
-            type="button"
-            @click="approveAssessment"
-            :disabled="approvingAssessment"
-          >
-            {{ approvingAssessment ? "Approving..." : "Approve" }}
           </button>
         </div>
       </form>
@@ -128,10 +120,7 @@
         </label>
 
         <div class="checkbox-group">
-          <label class="checkbox-field">
-            <input v-model="duplicateForm.reset_status_to_draft" type="checkbox" />
-            <span>Reset status to draft</span>
-          </label>
+          <p>New versions start as drafts and require review.</p>
 
           <label class="checkbox-field">
             <input v-model="duplicateForm.copy_risk_items" type="checkbox" />
@@ -196,14 +185,21 @@
           </div>
         </div>
 
+        <div class="assessment-toolbar" aria-label="Review workflow">
+          <button v-if="assessment.status === 'draft'" class="button" @click="reviewAction('submit')">Submit for independent review</button>
+          <template v-if="assessment.status === 'in_review'">
+            <button class="button" :disabled="approvingAssessment" @click="approveAssessment">{{ approvingAssessment ? "Approving…" : "Approve assessment" }}</button>
+            <button class="button secondary" @click="reviewAction('reject')">Return to draft</button>
+          </template>
+        </div>
         <div class="assessment-toolbar" aria-label="Assessment actions">
           <div class="assessment-toolbar-copy">
             <strong>Assessment actions</strong>
             <small>Changes apply to this assessment version.</small>
           </div>
           <div class="assessment-toolbar-buttons">
-            <button class="button secondary" type="button" @click="showEditModal = true">Edit assessment</button>
-            <button class="button danger" type="button" :disabled="deletingAssessment" @click="deleteAssessment">{{ deletingAssessment ? "Deleting…" : "Delete assessment" }}</button>
+            <button class="button secondary" type="button" :disabled="assessment.status !== 'draft'" @click="showEditModal = true">Edit assessment</button>
+            <button class="button danger" type="button" :disabled="deletingAssessment || assessment.status !== 'draft'" @click="deleteAssessment">{{ deletingAssessment ? "Deleting…" : "Delete assessment" }}</button>
           </div>
         </div>
 
@@ -291,12 +287,15 @@
         </div>
       </div>
 
+      <RouterLink class="button system-model-link" :to="{name: 'system-modeler', params: {assessmentId}}">Open graphical assessment</RouterLink><RouterLink v-if="assessment" class="button" :to="{name:'component-library',query:{assessment:assessmentId}}">Save as reusable component</RouterLink>
+      <SystemRiskAssessment :assessment="assessment" :risks="riskItems" @changed="loadRiskItems" @draft-scenario="draftSystemScenario" />
+
       <section class="panel" data-guide="risk-items">
         <div class="panel-header">
           <h2>Risk Items</h2>
           <div class="risk-items-actions">
             <span class="count-badge">{{ riskItems.length }}</span>
-            <button class="button" type="button" @click="showRiskItemForm = !showRiskItemForm">
+            <button class="button" type="button" :disabled="assessment.status !== 'draft'" @click="showRiskItemForm = !showRiskItemForm">
               {{ showRiskItemForm ? "Close Editor" : "Add Risk Item" }}
             </button>
           </div>
@@ -316,21 +315,24 @@
 
             <label class="field">
               <span class="field-label">Likelihood</span>
-              <select v-model="riskItemForm.likelihood" class="select">
+              <select v-model="riskItemForm.likelihood" class="select" required>
+                <option value="" disabled>Assess in this system</option>
                 <option v-for="level in riskLevels" :key="level" :value="level">{{ level }}</option>
               </select>
             </label>
 
             <label class="field">
               <span class="field-label">Impact</span>
-              <select v-model="riskItemForm.impact" class="select">
+              <select v-model="riskItemForm.impact" class="select" required>
+                <option value="" disabled>Assess in this system</option>
                 <option v-for="level in riskLevels" :key="level" :value="level">{{ level }}</option>
               </select>
             </label>
 
             <label class="field">
               <span class="field-label">Risk Level</span>
-              <select v-model="riskItemForm.risk_level" class="select">
+              <select v-model="riskItemForm.risk_level" class="select" required>
+                <option value="" disabled>Assess in this system</option>
                 <option v-for="level in riskLevels" :key="level" :value="level">{{ level }}</option>
               </select>
             </label>
@@ -405,7 +407,7 @@
                 <button
                   class="button danger"
                   type="button"
-                  :disabled="deletingRiskItemId === item.id"
+                  :disabled="deletingRiskItemId === item.id || assessment.status !== 'draft'"
                   @click="deleteRiskItem(item)"
                 >
                   {{ deletingRiskItemId === item.id ? "Deleting..." : "Delete" }}
@@ -428,7 +430,7 @@
 
             <!-- Task assignment for this risk item -->
             <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border, #e2e8f0);">
-              <AssigneeSelector
+              <AssigneeSelector v-if="assessment.status === 'draft'"
                 :assigned-to-user-id="item.owner_user_id ?? null"
                 :model-due-date="item.due_date ?? null"
                 @update:assigned-to-user-id="(id: string | null) => updateRiskItemAssignment(item.id, { owner_user_id: id })"
@@ -446,6 +448,8 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import SystemRiskAssessment from "@/components/SystemRiskAssessment.vue";
+import type { Candidate } from "@/types/system-risk";
 import AssigneeSelector from "@/components/AssigneeSelector.vue";
 import { userService, type UserSummary } from "@/services/user-service";
 import { productService } from "@/services/product-service";
@@ -558,6 +562,31 @@ function getProductName(productId: string | null | undefined): string {
   return "name" in product && product.name ? product.name : product.id;
 }
 
+function draftSystemScenario(candidate: Candidate): void {
+  riskItemForm.title = candidate.title.slice(0, 255);
+  riskItemForm.description = `Integration scenario suggested by ${candidate.rule_version}. Assess likelihood and impact in this system.`;
+  riskItemForm.threat_scenario = candidate.scenario;
+  riskItemForm.asset_affected = candidate.instance_keys.join(", ") || "Whole system";
+  riskItemForm.mitigation_plan = candidate.mitigation_suggestion ?? "";
+  riskItemForm.likelihood = "" as RiskLevel;
+  riskItemForm.impact = "" as RiskLevel;
+  riskItemForm.risk_level = "" as RiskLevel;
+  riskItemForm.residual_risk_level = "";
+  riskItemForm.status = "open";
+  showRiskItemForm.value = true;
+}
+
+async function reviewAction(action: "submit" | "reject"): Promise<void> {
+  try {
+    if (action === "reject") {
+      const reason = window.prompt("Reason for returning this assessment to draft (at least 5 characters):");
+      if (!reason) return;
+      await riskAssessmentService.reject(assessmentId.value, reason);
+    } else await riskAssessmentService.submit(assessmentId.value);
+    await loadAssessment();
+  } catch (error: any) { errorMessage.value = error?.message ?? "Could not change review status."; }
+}
+
 async function loadUsers(): Promise<void> {
   try {
     users.value = await userService.listSummary();
@@ -632,7 +661,7 @@ async function updateAssessment(): Promise<void> {
     const payload: RiskAssessmentUpdate = {
       title: editForm.title.trim() || undefined,
       user_version: normalizeOptional(editForm.user_version),
-      status: editForm.status || undefined,
+
       methodology: editForm.methodology.trim() || undefined,
       summary: editForm.summary.trim() || undefined,
       owner_user_id: normalizeOptional(editForm.owner_user_id) ?? undefined,

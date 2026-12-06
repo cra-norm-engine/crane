@@ -4,11 +4,14 @@
 // This file is part of CRANE, free software under the GNU AGPL v3.0 or later.
 // See <https://www.gnu.org/licenses/>.
 
+import { Storage } from "happy-dom"
 import { createPinia, setActivePinia } from "pinia"
 import { beforeEach, vi } from "vitest"
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  // Use browser storage in tests rather than Node's optional native Web Storage.
+  vi.stubGlobal("localStorage", new Storage())
 })
 
 // Mock window.matchMedia for components that use dark mode detection

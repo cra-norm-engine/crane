@@ -440,7 +440,7 @@ export interface SupportPeriodRecordRead {
   notify_before_days: number;
   support_type: SupportType;
   recipient_user_ids: string[];
-  justification_text: string;
+  justification_text: string | null;
   expected_use_time_text: string | null;
   comparable_products_text: string | null;
   third_party_support_constraints_text: string | null;
@@ -468,7 +468,7 @@ export interface SupportPeriodRecordCreate {
   notify_before_days: number;
   support_type: SupportType;
   recipient_user_ids: string[];
-  justification_text: string;
+  justification_text: string | null;
   expected_use_time_text?: string | null;
   comparable_products_text?: string | null;
   third_party_support_constraints_text?: string | null;
@@ -484,7 +484,7 @@ export interface SupportPeriodRecordUpdate {
   notify_before_days?: number;
   support_type?: SupportType;
   recipient_user_ids?: string[];
-  justification_text?: string;
+  justification_text?: string | null;
   expected_use_time_text?: string | null;
   comparable_products_text?: string | null;
   third_party_support_constraints_text?: string | null;
@@ -516,7 +516,7 @@ export interface SupportPeriodSnippetGenerateRequest {
   support_start_date: string;
   support_end_date: string;
   support_type: SupportType;
-  justification_text: string;
+  justification_text: string | null;
   expected_use_time_text?: string | null;
   comparable_products_text?: string | null;
   third_party_support_constraints_text?: string | null;

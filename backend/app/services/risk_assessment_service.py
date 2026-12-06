@@ -15,6 +15,9 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from copy import deepcopy
+from app.services.system_risk_service import lock_assessment, assessment_snapshot, SystemRiskService
+from app.services.system_risk_rules import digest
 from app.core.audit import create_audit_event
 from app.core.exceptions import ConflictException, NotFoundException
 from app.models.enums import AuditStatus, EntityType, RiskAssessmentStatus
@@ -34,7 +37,6 @@ from app.schemas.risk_assessment import (
     RiskAssessmentDuplicateVersionRequest,
     RiskAssessmentRead,
     RiskAssessmentUpdate,
-    RiskAssessmentRejectRequest,
 )
 
 
@@ -88,10 +90,14 @@ class RiskAssessmentService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> RiskAssessmentRead:
+        if payload.status != RiskAssessmentStatus.draft:
+            raise ConflictException("New assessments must start as drafts.")
         self.product_repository.get_or_404(payload.product_id)
 
         if payload.product_release_id is not None:
-            self.product_release_repository.get_or_404(payload.product_release_id)
+            release = self.product_release_repository.get_or_404(payload.product_release_id)
+            if release.product_id != payload.product_id:
+                raise ConflictException("Release must belong to the assessment product.")
 
         if self.user_repository.get_by_id(payload.owner_user_id) is None:
             raise NotFoundException("Owner user not found")
@@ -114,6 +120,8 @@ class RiskAssessmentService:
             methodology=payload.methodology,
             summary=payload.summary,
             owner_user_id=payload.owner_user_id,
+            author_user_id=actor_user_id,
+            contributors_json=[str(actor_user_id)] if actor_user_id else [],
             approved_at=None,
         )
 
@@ -159,12 +167,19 @@ class RiskAssessmentService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> RiskAssessmentRead:
-        assessment = self.risk_assessment_repository.get_or_404(assessment_id)
+        assessment = lock_assessment(self.db, assessment_id, draft=True, actor_id=actor_user_id)
         before = self._assessment_snapshot(assessment)
         updates = payload.model_dump(exclude_unset=True)
+        if set(updates) & {"status", "approved_at", "reviewer_user_id", "rejection_reason"}:
+            raise ConflictException("Use the submit, approve or reject action to change review state.")
 
         if "product_release_id" in updates and updates["product_release_id"] is not None:
-            self.product_release_repository.get_or_404(updates["product_release_id"])
+            release = self.product_release_repository.get_or_404(updates["product_release_id"])
+            if release.product_id != assessment.product_id:
+                raise ConflictException("Release must belong to the assessment product.")
+
+        if "product_release_id" in updates and assessment.composition_json and updates["product_release_id"] != assessment.product_release_id:
+            raise ConflictException("Duplicate a system assessment to change its release baseline.")
 
         if "owner_user_id" in updates and updates["owner_user_id"] is not None:
             if self.user_repository.get_by_id(updates["owner_user_id"]) is None:
@@ -225,11 +240,17 @@ class RiskAssessmentService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> RiskAssessmentRead:
-        assessment = self.risk_assessment_repository.get_or_404(assessment_id)
+        assessment = lock_assessment(self.db, assessment_id)
+        if assessment.status != RiskAssessmentStatus.in_review:
+            raise ConflictException("Submit the draft for review before approval.")
+        if actor_user_id is None or actor_user_id in {assessment.owner_user_id, assessment.author_user_id} or str(actor_user_id) in (assessment.contributors_json or []):
+            raise ConflictException("An independent reviewer must approve the assessment.")
+        SystemRiskService(self.db).validate_approval(assessment)
         before = self._assessment_snapshot(assessment)
-
+        assessment.approval_snapshot_json = assessment_snapshot(self.db, assessment)
+        assessment.reviewer_user_id = actor_user_id
         assessment.status = RiskAssessmentStatus.approved
-        assessment.approved_at = payload.approved_at or datetime.now(UTC)
+        assessment.approved_at = datetime.now(UTC)
 
         self.db.flush()
         self.db.refresh(assessment)
@@ -275,7 +296,7 @@ class RiskAssessmentService:
         Clears any prior rejection_reason so the reviewer sees a clean slate.
         Emits an audit event for traceability.
         """
-        assessment = self.risk_assessment_repository.get_or_404(assessment_id)
+        assessment = lock_assessment(self.db, assessment_id)
 
         if assessment.status != RiskAssessmentStatus.draft:
             raise ConflictException("Only draft assessments can be submitted for review.")
@@ -327,12 +348,13 @@ class RiskAssessmentService:
         reason is persisted so the owner can see the reviewer's feedback.
         Emits an audit event for traceability.
         """
-        assessment = self.risk_assessment_repository.get_or_404(assessment_id)
+        assessment = lock_assessment(self.db, assessment_id)
 
         if assessment.status != RiskAssessmentStatus.in_review:
             raise ConflictException("Only assessments under review can be rejected.")
 
         before = self._assessment_snapshot(assessment)
+        assessment.reviewer_user_id = actor_user_id
         assessment.status = RiskAssessmentStatus.draft
         assessment.rejection_reason = reason
 
@@ -378,7 +400,9 @@ class RiskAssessmentService:
             raise NotFoundException("Risk assessment not found")
 
         if payload.product_release_id is not None:
-            self.product_release_repository.get_or_404(payload.product_release_id)
+            release = self.product_release_repository.get_or_404(payload.product_release_id)
+            if release.product_id != source.product_id:
+                raise ConflictException("Release must belong to the assessment product.")
 
         new_owner_user_id = payload.owner_user_id or source.owner_user_id
         if self.user_repository.get_by_id(new_owner_user_id) is None:
@@ -391,12 +415,10 @@ class RiskAssessmentService:
         ) or 0
         next_system_version = max_system_version + 1
 
-        duplicate_status = (
-            RiskAssessmentStatus.draft
-            if payload.reset_status_to_draft
-            else source.status
-        )
-        duplicate_approved_at = None if payload.reset_status_to_draft else source.approved_at
+        if not payload.reset_status_to_draft:
+            raise ConflictException("Duplicated assessments must be reviewed as new drafts.")
+        duplicate_status = RiskAssessmentStatus.draft
+        duplicate_approved_at = None
 
         duplicate = RiskAssessment(
             product_id=source.product_id,
@@ -408,6 +430,10 @@ class RiskAssessmentService:
             methodology=source.methodology,
             summary=payload.summary if payload.summary is not None else source.summary,
             owner_user_id=new_owner_user_id,
+            author_user_id=actor_user_id,
+            contributors_json=[str(actor_user_id)] if actor_user_id else [],
+            composition_json=deepcopy(source.composition_json),
+            composition_sources_json=None,
             approved_at=duplicate_approved_at,
         )
 
@@ -424,6 +450,8 @@ class RiskAssessmentService:
                 for risk_item in source.risk_items:
                     duplicated_risk_item = RiskItem(
                         risk_assessment_id=duplicate.id,
+                        system_review=deepcopy(risk_item.system_review),
+                        due_date=risk_item.due_date,
                         title=risk_item.title,
                         description=risk_item.description,
                         threat_scenario=risk_item.threat_scenario,
@@ -443,6 +471,7 @@ class RiskAssessmentService:
                     if payload.copy_requirement_mappings:
                         for mapping in risk_item.requirement_mappings:
                             duplicated_mapping = RequirementMapping(
+                                product_release_id=duplicate.product_release_id or mapping.product_release_id,
                                 risk_item_id=duplicated_risk_item.id,
                                 annex_requirement_id=mapping.annex_requirement_id,
                                 engineering_requirement_ref=mapping.engineering_requirement_ref,
@@ -457,7 +486,7 @@ class RiskAssessmentService:
             if payload.copy_evidence_links:
                 for evidence_item in source.evidence_items:
                     duplicated_evidence = EvidenceItem(
-                        product_release_id=evidence_item.product_release_id,
+                        product_release_id=duplicate.product_release_id,
                         risk_assessment_id=duplicate.id,
                         requirement_mapping_id=None,
                         title=evidence_item.title,
@@ -470,6 +499,13 @@ class RiskAssessmentService:
                     self.db.add(duplicated_evidence)
                     copied_evidence_items += 1
 
+            if duplicate.composition_json:
+                composition = deepcopy(duplicate.composition_json)
+                composition["coverage"] = []
+                composition["inventory_reviewed"] = False
+                composition["interfaces_reviewed"] = False
+                composition["residual_conclusion"] = ""
+                duplicate.composition_json = composition
             self.db.flush()
             self.db.refresh(duplicate)
 
@@ -521,7 +557,11 @@ class RiskAssessmentService:
         ip_address: str | None = None,
         user_agent: str | None = None,
     ) -> None:
-        assessment = self.risk_assessment_repository.get_or_404(assessment_id)
+        assessment = lock_assessment(self.db, assessment_id, draft=True, actor_id=actor_user_id)
+        from app.models.component_profile import ComponentProfile
+        from sqlalchemy import select
+        if self.db.scalar(select(ComponentProfile.id).where(ComponentProfile.source_assessment_id == assessment.id).limit(1)):
+            raise ConflictException("This assessment is retained as provenance for a reusable component profile.")
         snapshot = self._assessment_snapshot(assessment)
 
         self.risk_assessment_repository.delete(assessment)
@@ -543,6 +583,8 @@ class RiskAssessmentService:
     def _assessment_snapshot(self, assessment: RiskAssessment) -> dict[str, Any]:
         # Include approval-workflow fields so before/after diffs capture reviewer changes.
         return {
+            "composition_digest": digest(assessment.composition_json) if assessment.composition_json else None,
+            "approval_snapshot_digest": digest(assessment.approval_snapshot_json) if assessment.approval_snapshot_json else None,
             "id": str(assessment.id),
             "product_id": str(assessment.product_id),
             "product_release_id": str(assessment.product_release_id) if assessment.product_release_id else None,

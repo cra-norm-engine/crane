@@ -63,6 +63,7 @@ class ReleaseGateItemRead(BaseModel):
 
 
 class ReleaseGateRead(BaseModel):
+    risk_assessment_id: UUID | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

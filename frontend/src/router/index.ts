@@ -146,12 +146,24 @@ const routes: RouteRecordRaw[] = [
         },
       },
       {
+        path: "components",
+        name: "component-library",
+        component: () => import("@/views/ComponentLibraryView.vue"),
+        meta: {requiresAuth:true, permissions:["risk_assessment_read"]},
+      },
+      {
         path: "risk-assessments",
         name: "risk-assessments",
         component: RiskAssessmentsView,
         meta: {
           permissions: ["risk_assessment_read"],
         },
+      },
+      {
+        path: "risk-assessments/:assessmentId/model",
+        name: "system-modeler",
+        component: () => import("@/views/SystemModelerView.vue"),
+        meta: { permissions: ["risk_assessment_read"] },
       },
       {
         path: "risk-assessments/:assessmentId",

@@ -84,7 +84,7 @@
 
         <label class="field">
           <span class="field-label">Status</span>
-          <select v-model="createForm.status" class="select">
+          <select v-model="createForm.status" class="select" disabled>
             <option v-for="option in assessmentStatuses" :key="option" :value="option">
               {{ option }}
             </option>

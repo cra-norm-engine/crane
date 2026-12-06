@@ -15,6 +15,8 @@ import type {
 } from "@/types/risk-assessment";
 
 export const riskAssessmentService = {
+  async submit(id: string): Promise<void> { await apiClient.post(`/risk-assessments/${id}/submit`); },
+  async reject(id: string, rejection_reason: string): Promise<void> { await apiClient.post(`/risk-assessments/${id}/reject`, { rejection_reason }); },
   async list(params?: {
     product_id?: string;
     product_release_id?: string;

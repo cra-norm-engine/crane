@@ -1,0 +1,39 @@
+/* Shared density and typography for the system-risk workspace. Diagram text
+   uses its own zoom-aware scale; risk/type colors keep their semantic meaning. */
+.risk-workspace,
+.risk-workspace-panel,
+.risk-workspace-dialog {
+  --ra-font-body: var(--text-sm, 0.875rem);
+  --ra-font-label: var(--text-xs, 0.75rem);
+  --ra-font-control: 0.8125rem;
+  --ra-font-caption: var(--text-xs, 0.75rem);
+  --ra-font-section: var(--text-xl, 1.25rem);
+  --ra-font-subtitle: var(--text-base, 1rem);
+  color: var(--color-text);
+  font-family: inherit;
+  line-height: 1.6;
+}
+.risk-workspace h1 {
+  font-size: var(--text-3xl, 1.875rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.risk-workspace-panel h2,
+.risk-workspace .step-heading h2 {
+  font-size: var(--ra-font-section);
+  line-height: 1.35;
+}
+:is(.risk-workspace, .risk-workspace-panel, .risk-workspace-dialog) :is(button,input,select,textarea) {
+  font-family: inherit;
+}
+:is(.risk-workspace, .risk-workspace-panel, .risk-workspace-dialog) :is(button,summary,a,input,select,textarea):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.risk-workspace-dialog {
+  font-size: var(--ra-font-body);
+}
+.risk-workspace-dialog > p:first-child {
+  margin-top: 0;
+}

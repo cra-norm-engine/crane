@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -128,3 +128,13 @@ def test_import_failure_rolls_back_the_whole_transaction() -> None:
 
     assert session.rolled_back
     assert not session.committed
+
+
+def test_system_verification_is_not_trusted_across_installations() -> None:
+    raw = bundle_dict()
+    raw["risk_assessments"] = [{"id": str(uuid4()), "title": "Station", "methodology": "Scenarios", "summary": "System baseline", "composition_json": {"components": []}, "risk_items": []}]
+    result, prepared = ProductDataService(FakeSession()).validate(ProductDataBundle.model_validate(raw), raw, actor_id=ACTOR_ID)
+    assert result.valid
+    assert any(issue.level == "will_skip" and "System architecture" in issue.message for issue in result.issues)
+    assert prepared.assessments[0][1]["status"] == "draft"
+    assert "composition_json" not in prepared.assessments[0][1]

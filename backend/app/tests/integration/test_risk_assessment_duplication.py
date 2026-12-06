@@ -15,8 +15,9 @@ from app.models.enums import (
     RiskAssessmentStatus,
     RiskItemStatus,
     RiskLevel,
+    SdlActivity,
 )
-from app.models.product import Product
+from app.models.product import Product, ProductRelease
 from app.models.risk_assessment import RiskAssessment
 from app.models.risk_item import RiskItem
 from app.models.requirement_mapping import RequirementMapping
@@ -45,13 +46,17 @@ def test_duplicate_risk_assessment_copies_items_and_mappings_but_not_evidence(db
     db_session.add_all([owner, product])
     db_session.flush()
 
+    release = ProductRelease(product_id=product.id, system_version=1, user_version="1.0")
+    db_session.add(release)
+    db_session.flush()
+
     source_assessment = RiskAssessment(
         product_id=product.id,
-        product_release_id=None,
+        product_release_id=release.id,
         title="Initial risk assessment",
         system_version=1,
         user_version=None,
-        status=RiskAssessmentStatus.approved,
+        status=RiskAssessmentStatus.draft,
         methodology="STRIDE",
         summary="Initial approved assessment",
         owner_user_id=owner.id,
@@ -79,14 +84,17 @@ def test_duplicate_risk_assessment_copies_items_and_mappings_but_not_evidence(db
     annex_requirement_id = _create_annex_requirement(db_session)
 
     source_mapping = RequirementMapping(
+        product_release_id=release.id,
         risk_item_id=source_item.id,
         annex_requirement_id=annex_requirement_id,
         engineering_requirement_ref="ENG-REQ-001",
-        sdl_activity="Threat modeling",
+        sdl_activity=SdlActivity.design,
         implementation_status=RequirementImplementationStatus.in_progress,
         evidence_summary="Threat model in progress",
     )
     db_session.add(source_mapping)
+    db_session.flush()
+    source_assessment.status = RiskAssessmentStatus.approved
     db_session.commit()
 
     service = RiskAssessmentService(db_session)
@@ -206,9 +214,13 @@ def test_duplicate_risk_assessment_without_copying_items_creates_empty_new_versi
 
 
 def _create_annex_requirement(db_session):
-    from app.models.annex_requirement import AnnexRequirement
+    from app.models.annex_requirement import AnnexRequirement, RequirementSource
 
+    source = RequirementSource(identifier=f"TEST-{uuid4()}", title="Test standard", source_type="standard")
+    db_session.add(source)
+    db_session.flush()
     requirement = AnnexRequirement(
+        source_id=source.id,
         code=f"ANNEX-TEST-{uuid4()}",
         title="Test Annex Requirement",
         description="Requirement used for duplication test.",
