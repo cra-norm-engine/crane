@@ -76,6 +76,7 @@ def test_propagation_does_not_union_incompatible_modes():
     result = component_risk_suggestions(model(), sources())
     propagated = [row for row in result["suggestions"] if row["origin"] == "component_propagation"]
     assert len(propagated) == 1
+    assert propagated[0]["title"] == "Program tampering may affect B"
     assert propagated[0]["path"] == ["A", "B"]
     assert propagated[0]["mode"] == "normal"
     assert propagated[0]["interface_keys"] == ["AB"]
@@ -143,5 +144,6 @@ def test_control_assets_still_receive_review_hypotheses_when_criticality_is_unkn
     propagated = [row for row in result["suggestions"] if row["origin"] == "component_propagation"]
     assert len(propagated) == 1
     assert propagated[0]["priority"] == "medium"
+    assert propagated[0]["title"] == "Program tampering may affect B"
     assert propagated[0]["path"] == ["A", "B"]
     assert all(node.criticality == "unknown" for node in graph.components)

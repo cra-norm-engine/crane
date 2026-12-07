@@ -22,7 +22,7 @@
         Save as reusable component
       </button>
       <template v-if="node.profile_snapshot">
-        <h3>{{ node.profile_snapshot.name }} · r{{ node.profile_snapshot.revision }}</h3><p>{{ node.profile_snapshot.category }}</p><p>Guidance is pinned to this revision. Assess this instance and its integration independently.</p>
+        <h3>{{ node.profile_snapshot.name }} · r{{ node.profile_snapshot.revision }}</h3><p>{{ node.profile_snapshot.category }}</p><p>Review these assumptions for this system.</p>
         <details>
           <summary>Assumptions ({{ node.profile_snapshot.definition.assumptions.length }})</summary><ul>
             <li
@@ -81,7 +81,7 @@
           :key="item.id"
           :value="item.id"
         >{{ item.title }} · {{ item.status.replaceAll('_',' ') }}</option></select></label><p class="note">
-          Analysis reuses its risks for this instance and downstream connections. System ratings and verified controls remain separate.
+          Reuses component risks. Assess their effects in this system.
         </p>
         <label>Asset name<input
           v-model="node.name"
@@ -109,7 +109,7 @@
             :key="level"
           >{{ level }}</option></select></label>
         </div>
-        <label>Configuration and security properties<textarea
+        <label>Security configuration<textarea
           v-model="node.configuration"
           rows="3"
           maxlength="4000"
@@ -123,12 +123,14 @@
             :key="value"
           >{{ value }}</option></select></label>
         </div>
+        <details class="property-details">
+          <summary>Dependencies and evidence</summary>
         <label>Hosted on<select v-model="node.host_key"><option :value="null">Independent asset</option><option
           v-for="item in model.components.filter(c => c.key !== node!.key)"
           :key="item.key"
           :value="item.key"
         >{{ item.name }}</option></select></label>
-        <label>Responsible person or team<input
+        <label>Owner or team<input
           v-model="node.owner"
           maxlength="255"
         ></label>
@@ -167,6 +169,7 @@
         <div class="evidence-summary">
           <strong>{{ model.claims.filter(c => c.component_key === node!.key).length }} applicability claims</strong><p>Component evidence, assumptions and verification are reviewed in the linked assessment.</p>
         </div>
+        </details>
       </template>
       <template v-else-if="edge">
         <div class="pair">
@@ -366,18 +369,21 @@
       <template v-else>
         <label>Intended purpose<textarea
           :value="model.intended_purpose"
+          placeholder="What does this product do, and what must it protect?"
           rows="3"
           maxlength="4000"
           @input="$emit('update-context','intended_purpose',($event.target as HTMLTextAreaElement).value)"
         /></label>
         <label>Product boundary and manufacturer<textarea
           :value="model.boundary"
+          placeholder="What is included, what is external, and who integrates it?"
           rows="3"
           maxlength="4000"
           @input="$emit('update-context','boundary',($event.target as HTMLTextAreaElement).value)"
         /></label>
         <label>Deployment conditions<textarea
           :value="model.deployment_conditions"
+          placeholder="Where is it used? Include access, dependencies and expected service life."
           rows="3"
           maxlength="4000"
           @input="$emit('update-context','deployment_conditions',($event.target as HTMLTextAreaElement).value)"
@@ -387,7 +393,7 @@
           @change="setModes"
         ></label>
         <p class="note">
-          Use the palette to add assets and group them in security zones. Use the connection tools or asset ports to draw interfaces.
+          Record unknowns explicitly. Reuse component evidence, then reassess risks in this system.
         </p>
       </template>
     </fieldset>
@@ -465,6 +471,8 @@ function setModes(event: Event) {
 }
 </script>
 <style scoped>
+.property-details{margin-top:16px;border-top:1px solid var(--color-border);padding-top:12px}.property-details>summary{cursor:pointer;font-weight:600;margin-bottom:12px}
+
 .profile-guidance{padding:14px;border-bottom:1px solid var(--color-border,#dce3ed);font-size:var(--ra-font-control);line-height:1.6}.profile-guidance h3{font-size:var(--ra-font-body)}.profile-guidance details{margin:10px 0}.profile-guidance article{padding:8px 0}.profile-guidance button{font:inherit;padding:7px;border-radius:5px;border:1px solid var(--color-status-border);background:var(--color-status-bg);color:inherit;cursor:pointer}.profile-guidance li{margin:6px 0}
 
 .inspector { min-width: 0; background: var(--color-surface, #fff); border: 1px solid var(--color-border, #dce3ed); border-radius: var(--radius-md, 12px); overflow: auto; max-height: 82vh; }

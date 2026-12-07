@@ -132,7 +132,7 @@ def component_risk_suggestions(model: SystemComposition, sources: dict, *, mode=
                             "key": _propagation_key(
                                 instance_key, risk["id"], lifecycle_mode, target
                             ),
-                            "title": f"{node.name} risk can affect {target_node.name}",
+                            "title": f"{risk['title']} may affect {target_node.name}",
                             "scenario": f"In {lifecycle_mode} mode, the component scenario '{risk['title']}' ({risk['threat_scenario']}) may affect {target_node.name} through {' → '.join(path['path'])}. Validate actual privileges, data dependencies and process consequences; reachability alone does not establish an exploit.",
                             "mitigation_suggestion": f"Component treatment: {risk['mitigation_plan']} Integration review: constrain privileges and flows on this path; validate freshness, command bounds, dependency loss and safe recovery at {target_node.name} in {lifecycle_mode} mode.",
                             "origin": "component_propagation",

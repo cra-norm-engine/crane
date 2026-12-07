@@ -22,8 +22,9 @@ describe("System integration assessment", () => {
     const wrapper = mount(SystemRiskAssessment, {props: {assessment, risks: []}}); await flushPromises();
     await button(wrapper, "Start from sorting station example").trigger('click');
     expect(wrapper.text()).toContain("Illustrative architecture loaded");
+    expect(wrapper.get('.setup-details').attributes('open')).toBeDefined();
     vi.mocked(systemRiskService.save).mockResolvedValue({...empty});
-    await button(wrapper, "Save baseline and build integration reviews").trigger('click'); await flushPromises();
+    await button(wrapper, "Save system setup").trigger('click'); await flushPromises();
     expect(systemRiskService.save).toHaveBeenCalledWith("assessment", expect.objectContaining({inventory_reviewed: false, interfaces_reviewed: false, residual_conclusion: "", claims: []}), null);
     const composition = vi.mocked(systemRiskService.save).mock.calls[0][1];
     expect(composition.components.filter(c => c.kind === "sensor")).toHaveLength(2);
@@ -34,7 +35,7 @@ describe("System integration assessment", () => {
     const wrapper = mount(SystemRiskAssessment, {props: {assessment, risks: []}}); await flushPromises();
     await button(wrapper, "Start from sorting station example").trigger('click');
     vi.mocked(systemRiskService.save).mockRejectedValue(new Error("The system baseline changed. Reload before saving."));
-    await button(wrapper, "Save baseline and build integration reviews").trigger('click'); await flushPromises();
+    await button(wrapper, "Save system setup").trigger('click'); await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain("Reload before saving");
     expect(wrapper.findAll('textarea').some(t => (t.element as HTMLTextAreaElement).value.includes("Sort objects"))).toBe(true);
   });
@@ -45,6 +46,8 @@ describe("System integration assessment", () => {
     const wrapper = mount(SystemRiskAssessment, {props: {assessment: {...assessment, status: "approved"}, risks: []}}); await flushPromises();
     expect(wrapper.text()).toContain("Changed inputs: inventory");
     expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('.setup-details').attributes('open')).toBeUndefined();
+    expect((wrapper.get('.setup-details textarea').element as HTMLTextAreaElement).value).toBe("Sort parts");
     await button(wrapper, "Use for release gate and report").trigger('click'); await flushPromises();
     expect(systemRiskService.select).toHaveBeenCalledWith("assessment");
   });

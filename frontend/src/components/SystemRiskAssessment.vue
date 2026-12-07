@@ -6,8 +6,8 @@
     <header class="panel-header">
       <div>
         <h2 id="system-risk-heading">
-          System integration assessment
-        </h2><p>Reuse component evidence, review interfaces and verify consequences for the assembled product.</p>
+          System review
+        </h2><p>Review risks, verify controls, resolve approval gaps.</p>
       </div>
       <button
         class="button secondary"
@@ -90,8 +90,10 @@
         <p v-if="assessment.status !== 'draft'">
           This version is locked. Return it to draft for changes during review, or duplicate an approved version.
         </p>
+        <details class="setup-details" :open="!state?.composition">
+          <summary>System setup and component evidence</summary>
         <fieldset :disabled="!editable || busy">
-          <legend>System boundary and deployment</legend>
+          <legend>System setup</legend>
           <label>Intended purpose<textarea
             v-model="form.intended_purpose"
             rows="2"
@@ -109,7 +111,7 @@
             @change="setModes"
           ></label>
           <h3>Component instances</h3>
-          <p>Use a separate instance for each sensor or controller. Record actual versions and security configuration.</p>
+          <p>One entry per component, with its version and configuration.</p>
           <article
             v-for="(component, index) in form.components"
             :key="index"
@@ -208,7 +210,7 @@
             Add interface or dependency
           </button>
           <h3>Component claims and assumptions</h3>
-          <p>A source risk rating is not a station risk rating. Verify the claim's conditions in this configuration.</p>
+          <p>Check each component claim in this system.</p>
           <article
             v-for="(claim, index) in form.claims"
             :key="index"
@@ -296,27 +298,28 @@
             class="button"
             @click="save"
           >
-            Save baseline and build integration reviews
+            Save system setup
           </button>
         </fieldset>
+        </details>
         <template v-if="state?.composition">
-          <h3>Integration coverage review</h3>
+          <h3>Scenario review</h3>
           <p>{{ reviewedCount }} of {{ state.candidates.length }} review entries have a recorded disposition. This measures review progress, not proof that all threats are known.</p>
-          <p>Save architecture changes before reviewing generated entries. Candidate scenarios have no automatic risk rating.</p>
+          <p>Save setup changes first. Assess each scenario in this system.</p>
           <fieldset :disabled="!editable || busy">
             <article
               v-for="candidate in state.candidates"
               :key="candidate.key"
               class="entry"
             >
-              <h4>{{ candidate.title }}</h4><p>{{ candidate.scenario }}</p>
+              <details><summary>{{ candidate.title }}</summary><p>{{ candidate.scenario }}</p>
               <small>Catalogue {{ candidate.rule_version }}</small>
               <label>Disposition<select v-model="decision(candidate.key).disposition"><option value="pending">Pending</option><option value="assessed">Assessed in risk register</option><option value="excluded">Excluded with justification</option></select></label>
               <label>Reasoning<textarea
                 v-model="decision(candidate.key).rationale"
                 rows="2"
               /></label>
-              <label v-if="decision(candidate.key).disposition === 'assessed'">Linked station risks<select
+              <label v-if="decision(candidate.key).disposition === 'assessed'">Linked system risks<select
                 v-model="decision(candidate.key).risk_item_ids"
                 multiple
               ><option
@@ -330,6 +333,7 @@
               >
                 Draft risk from this scenario
               </button>
+              </details>
             </article>
             <button
               class="button"
@@ -338,15 +342,15 @@
               Save coverage review
             </button>
           </fieldset>
-          <h3>System consequences and verification</h3>
-          <p>Assess each risk in the station context and retain evidence of implemented controls.</p>
+          <h3>Verify controls</h3>
+          <p>Attach evidence before marking controls as verified.</p>
           <fieldset :disabled="!editable || busy">
             <article
               v-for="risk in risks"
               :key="risk.id"
               class="entry"
             >
-              <h4>{{ risk.title }}</h4>
+              <details><summary>{{ risk.title }}</summary>
               <div
                 v-if="riskReviews[risk.id]"
                 class="grid"
@@ -410,6 +414,7 @@
               >
                 Save risk verification
               </button>
+              </details>
             </article>
           </fieldset>
           <details
@@ -426,7 +431,7 @@
             </ul>
           </details>
           <p v-else>
-            System review checks are complete. An independent reviewer must assess the evidence before approval.
+            Checks complete. Independent evidence review is still required.
           </p>
         </template>
       </template>
@@ -481,6 +486,8 @@ onMounted(load);
 </script>
 
 <style scoped>
+summary{cursor:pointer;font-weight:600}.setup-details{margin:16px 0}.setup-details>summary{padding:12px 0}.entry>details>summary{padding:4px 0}
+
 .system-risk { margin: 1rem 0; }
 fieldset { border: 1px solid var(--color-border); border-radius: 8px; padding: 1rem; margin: 1rem 0; min-width: 0; }
 .entry { padding: 1rem; margin: 1rem 0; border: 1px solid var(--color-border); border-radius: 8px; }

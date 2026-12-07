@@ -4,7 +4,7 @@
     :data-kind="node.kind"
     :opacity="dimmed ? .22 : 1"
   >
-    <title>{{ node.name }} · {{ node.kind }} · {{ node.key }}{{ risk ? ` · ${risk.count} linked risks · ${risk.level}`:'' }}</title>
+    <title>{{ node.name }} · {{ node.kind }} · {{ node.key }} · {{ node.version || 'Version not specified' }}{{ node.assessment_source_id ? ' · Assessment linked' : '' }}{{ risk ? ` · ${risk.count} linked risks · ${risk.level}`:'' }}</title>
     <path
       v-if="selected||highlighted"
       :d="shape"
@@ -51,44 +51,26 @@
       :x="iconX+37"
       :y="node.kind==='datastore'?38:node.kind==='service'?35:23"
       :fill="accent"
-      font-size="9"
-      font-weight="700"
-      letter-spacing="1"
+      font-size="10"
+      font-weight="600"
     >
       {{ kindLabel }}
-    </text>
-    <text
-      :x="iconX+37"
-      :y="node.kind==='datastore'?53:node.kind==='service'?50:38"
-      :fill="colors.muted"
-      font-size="9"
-    >
-      {{ node.key.length>19?node.key.slice(0,17)+'…':node.key }}
     </text>
     <text
       :x="textX"
       :y="nameY"
       :fill="colors.text"
-      font-size="12"
+      font-size="14"
       font-weight="650"
     >
       <tspan
         v-for="(line,index) in lines"
         :key="index"
         :x="textX"
-        :dy="index?15:0"
+        :dy="index?17:0"
       >
         {{ line }}
       </tspan>
-    </text>
-    <text
-      v-if="lines.length===1"
-      :x="textX"
-      :y="nameY+18"
-      :fill="colors.muted"
-      font-size="9"
-    >
-      {{ node.assessment_source_id?'◈ Assessment linked':((node.version||'').toLowerCase().startsWith('unknown')?'Version not specified':node.version||'Version not specified').slice(0,22) }}
     </text>
     <g
       v-if="risk&&overlay!=='none'"
@@ -150,11 +132,11 @@ const props=defineProps<{node:ComponentInstance;theme:GraphTheme;selected:boolea
 defineEmits<{port:[]}>();
 const colors=computed(()=>GRAPH_THEMES[props.theme]),accent=computed(()=>typeColor(props.node.kind,props.theme));
 const shape=computed(()=>NODE_SHAPES[props.node.kind]??NODE_SHAPES.other),icon=computed(()=>NODE_ICONS[props.node.kind]??NODE_ICONS.other);
-const kindLabel=computed(()=>PALETTE.find(p=>p.kind===props.node.kind)?.symbol??'ASSET');
+const kindLabel=computed(()=>PALETTE.find(p=>p.kind===props.node.kind)?.label??'Asset');
 const iconX=computed(()=>props.node.kind==='sensor'?28:props.node.kind==='actuator'?25:18);
 const textX=computed(()=>props.node.kind==='sensor'?23:props.node.kind==='actuator'?22:16);
 const nameY=computed(()=>props.node.kind==='service'?70:props.node.kind==='datastore'?78:62);
-const lines=computed(()=>{const words=props.node.name.split(/\s+/);const result:string[]=[];let line='';for(const word of words){if((line+' '+word).trim().length>27&&line){result.push(line);line=word;}else line=(line+' '+word).trim();}if(line)result.push(line);const shown=result.slice(0,2).map(s=>s.length>29?s.slice(0,27)+'…':s);if(result.length>2)shown[1]=shown[1].slice(0,22)+'…';return shown;});
+const lines=computed(()=>{const words=props.node.name.split(/\s+/);const result:string[]=[];let line='';for(const word of words){if((line+' '+word).trim().length>24&&line){result.push(line);line=word;}else line=(line+' '+word).trim();}if(line)result.push(line);const shown=result.slice(0,2).map(s=>s.length>25?s.slice(0,23)+'…':s);if(result.length>2)shown[1]=shown[1].slice(0,21)+'…';return shown;});
 </script>
 <style scoped>
 .graph-node{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;transition:opacity .16s}.node-body{transition:stroke .12s,fill .18s}.port{cursor:crosshair}.node-ports{opacity:.45}.graph-node:hover .node-ports,.graph-node:focus .node-ports{opacity:1}text{pointer-events:none}

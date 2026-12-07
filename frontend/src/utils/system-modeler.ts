@@ -1,4 +1,9 @@
+import type { RiskItemRead } from '@/types/risk-item';
 import type { ComponentInstance, ModelPoint, SystemComposition, VisualComposition } from '@/types/system-risk';
+
+export function hasVerifiedControls(risk: RiskItemRead, current: boolean): boolean {
+  return current && !!risk.system_review?.controls_verified && !!risk.system_review.verification_revision_ids?.length;
+}
 
 export const NODE_WIDTH = 216;
 export const NODE_HEIGHT = 108;
@@ -26,7 +31,7 @@ export function uniqueKey(prefix: string, keys: string[]): string {
 export function newComponent(kind: string, key: string, zone: string, position: ModelPoint): ComponentInstance {
   return {key, name: PALETTE.find(item => item.kind === kind)?.label ?? 'Asset', kind, zone,
     version: 'Unknown', configuration: 'Unknown', position, host_key: null, supplier_component_id: null, component_release_id: null,
-    criticality: 'unknown', internet_exposed: kind === 'external' ? 'yes' : 'unknown', safety_related: kind === 'safety' ? 'yes' : 'unknown',
+    criticality: 'unknown', internet_exposed: 'unknown', safety_related: kind === 'safety' ? 'yes' : 'unknown',
     owner: '', identity_domain: '', update_domain: '', security_notes: '', data_classes: []};
 }
 export function normalizeModel(input: SystemComposition): VisualComposition {
@@ -54,7 +59,7 @@ export function normalizeModel(input: SystemComposition): VisualComposition {
   return model;
 }
 export function emptyModel(): VisualComposition {
-  return {schema_version: 1, intended_purpose: 'Describe the intended system purpose', boundary: 'Describe the product boundary and responsible manufacturer', deployment_conditions: 'Describe deployment conditions and external dependencies', modes: ['normal', 'maintenance', 'update', 'recovery'], components: [], interfaces: [], claims: [], coverage: [], inventory_reviewed: false, interfaces_reviewed: false, residual_conclusion: '', zones: [], conduits: [], trust_boundaries: []};
+  return {schema_version: 1, intended_purpose: '', boundary: '', deployment_conditions: '', modes: ['normal', 'maintenance', 'update', 'recovery'], components: [], interfaces: [], claims: [], coverage: [], inventory_reviewed: false, interfaces_reviewed: false, residual_conclusion: '', zones: [], conduits: [], trust_boundaries: []};
 }
 export function sortingStation(): VisualComposition {
   const model = emptyModel();

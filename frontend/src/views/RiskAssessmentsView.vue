@@ -11,7 +11,7 @@
       <div>
         <h1 class="page-title">Risk Assessments</h1>
         <p class="muted page-subtitle">
-          Structured cybersecurity risk assessments for products and releases.
+          Assess and review product risks.
         </p>
       </div>
       <div class="header-actions">
@@ -111,7 +111,7 @@
 
     <section class="panel" data-guide="risk-list">
       <div class="panel-header">
-        <h2 class="section-title">Assessment List</h2>
+        <h2 class="section-title">Assessments</h2>
         <span class="count-badge">{{ assessments.length }}</span>
       </div>
 
@@ -121,7 +121,7 @@
       <div v-if="loading" class="loading-state">Loading risk assessments...</div>
 
       <div v-else-if="assessments.length === 0" class="empty-state">
-        No risk assessments found. Create a new assessment to get started.
+        No assessments yet. Choose New Assessment to begin.
       </div>
 
       <div v-else class="table-wrapper">
@@ -131,10 +131,8 @@
               <th>Title</th>
               <th>Version</th>
               <th>Status</th>
-              <th>Methodology</th>
               <th>Product</th>
               <th>Release</th>
-              <th>Approved</th>
               <th>Updated</th>
               <th>Actions</th>
             </tr>
@@ -146,15 +144,13 @@
               class="table-row-link"
               @click="goToDetail(assessment.id)"
             >
-              <td>{{ assessment.title }}</td>
+              <td><RouterLink :to="{name: 'risk-assessment-detail', params: {assessmentId: assessment.id}}" @click.stop>{{ assessment.title }}</RouterLink></td>
               <td>{{ assessment.display_version }}</td>
               <td>
                 <span class="status-pill">{{ formatReleaseStatus(assessment.status) }}</span>
               </td>
-              <td>{{ assessment.methodology }}</td>
               <td>{{ getProductName(assessment.product_id) }}</td>
               <td>{{ getReleaseName(assessment.product_release_id) }}</td>
-              <td>{{ formatDate(assessment.approved_at) }}</td>
               <td>{{ formatDate(assessment.updated_at) }}</td>
               <td>
                 <AppButton

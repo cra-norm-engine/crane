@@ -124,7 +124,7 @@
 
           <label class="checkbox-field">
             <input v-model="duplicateForm.copy_risk_items" type="checkbox" />
-            <span>Copy risk items to new display_version</span>
+            <span>Copy risk items</span>
           </label>
 
           <label class="checkbox-field">
@@ -175,9 +175,7 @@
       <article class="panel" data-guide="risk-approval">
         <div class="panel-header assessment-overview-header">
           <div class="overview-heading">
-            <p class="overview-kicker">Threat modelling and risk assessment</p>
-            <h2>Assessment Overview</h2>
-            <p class="overview-description">Review the assessment context and manage this version.</p>
+            <h2>Overview</h2>
           </div>
           <div class="assessment-version">
             <span>Current version</span>
@@ -186,7 +184,7 @@
         </div>
 
         <div class="assessment-toolbar" aria-label="Review workflow">
-          <button v-if="assessment.status === 'draft'" class="button" @click="reviewAction('submit')">Submit for independent review</button>
+          <button v-if="assessment.status === 'draft'" class="button" @click="reviewAction('submit')">Submit for review</button>
           <template v-if="assessment.status === 'in_review'">
             <button class="button" :disabled="approvingAssessment" @click="approveAssessment">{{ approvingAssessment ? "Approving…" : "Approve assessment" }}</button>
             <button class="button secondary" @click="reviewAction('reject')">Return to draft</button>
@@ -195,7 +193,6 @@
         <div class="assessment-toolbar" aria-label="Assessment actions">
           <div class="assessment-toolbar-copy">
             <strong>Assessment actions</strong>
-            <small>Changes apply to this assessment version.</small>
           </div>
           <div class="assessment-toolbar-buttons">
             <button class="button secondary" type="button" :disabled="assessment.status !== 'draft'" @click="showEditModal = true">Edit assessment</button>
@@ -224,6 +221,10 @@
             </div>
           </div>
 
+        </div>
+        <details class="assessment-details">
+          <summary>Assessment details</summary>
+          <div class="overview-grid">
           <div class="overview-card">
             <div class="overview-label">Methodology</div>
             <div class="overview-value">{{ assessment.methodology }}</div>
@@ -255,6 +256,7 @@
           <h3 class="summary-title">Summary</h3>
           <p class="summary-text">{{ assessment.summary }}</p>
         </div>
+        </details>
       </article>
 
 <!-- Quick Actions Bar -->
@@ -262,7 +264,6 @@
         <div class="action-group">
           <div class="action-content">
             <h3 class="action-title">Release Workflow</h3>
-            <p class="action-description">Add and review evidence through the structured release process</p>
           </div>
           <RouterLink
             v-if="assessment.product_release_id"
@@ -279,7 +280,6 @@
         <div class="action-group">
           <div class="action-content">
             <h3 class="action-title">Create New Version</h3>
-            <p class="action-description">Duplicate this assessment with optional modifications</p>
           </div>
           <button class="button secondary" @click="showDuplicateModal = true">
             Duplicate Version →
@@ -287,16 +287,23 @@
         </div>
       </div>
 
-      <RouterLink class="button system-model-link" :to="{name: 'system-modeler', params: {assessmentId}}">Open graphical assessment</RouterLink><RouterLink v-if="assessment" class="button" :to="{name:'component-library',query:{assessment:assessmentId}}">Save as reusable component</RouterLink>
+      <section class="panel diagram-entry">
+        <div>
+          <h2>System diagram</h2>
+          <p>Model components → analyze risks → review.</p>
+        </div>
+        <RouterLink class="button" :to="{name: 'system-modeler', params: {assessmentId}}">Open diagram →</RouterLink>
+        <RouterLink class="button secondary" :to="{name:'component-library',query:{assessment:assessmentId}}">Save as component</RouterLink>
+      </section>
       <SystemRiskAssessment :assessment="assessment" :risks="riskItems" @changed="loadRiskItems" @draft-scenario="draftSystemScenario" />
 
       <section class="panel" data-guide="risk-items">
         <div class="panel-header">
-          <h2>Risk Items</h2>
+          <h2>Risk register</h2>
           <div class="risk-items-actions">
             <span class="count-badge">{{ riskItems.length }}</span>
             <button class="button" type="button" :disabled="assessment.status !== 'draft'" @click="showRiskItemForm = !showRiskItemForm">
-              {{ showRiskItemForm ? "Close Editor" : "Add Risk Item" }}
+              {{ showRiskItemForm ? "Close" : "Add risk" }}
             </button>
           </div>
         </div>
@@ -416,9 +423,7 @@
             </div>
 
             <div class="risk-copy">
-              <p><strong>Description:</strong> {{ item.description }}</p>
-              <p><strong>Threat Scenario:</strong> {{ item.threat_scenario }}</p>
-              <p><strong>Mitigation:</strong> {{ item.mitigation_plan }}</p>
+              <p>{{ item.threat_scenario }}</p>
             </div>
 
             <div class="risk-card-grid">
@@ -428,6 +433,10 @@
               <div><strong>Owner:</strong> {{ getUserDisplay(item.owner_user_id) }}</div>
             </div>
 
+            <details class="risk-details">
+              <summary>Treatment and assignment</summary>
+              <p>{{ item.description }}</p>
+              <p><strong>Treatment:</strong> {{ item.mitigation_plan || 'Not recorded' }}</p>
             <!-- Task assignment for this risk item -->
             <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border, #e2e8f0);">
               <AssigneeSelector v-if="assessment.status === 'draft'"
@@ -437,6 +446,7 @@
                 @update:model-due-date="(d: string | null) => updateRiskItemAssignment(item.id, { due_date: d })"
               />
             </div>
+            </details>
           </article>
         </div>
       </section>
@@ -833,6 +843,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.assessment-details{margin-top:16px}.assessment-details>summary,.risk-details>summary{cursor:pointer;font-size:var(--text-sm);font-weight:600;color:var(--color-text-muted);padding:10px 0}.assessment-details .overview-grid{margin-top:12px}.diagram-entry{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.diagram-entry>div{flex:1;min-width:220px}.diagram-entry h2{margin:0}.diagram-entry p{margin:6px 0 0;color:var(--color-text-muted);font-size:var(--text-sm)}.risk-details{margin-top:12px;border-top:1px solid var(--color-border)}.risk-details p{font-size:var(--text-sm);line-height:1.6}
+
 /* ── Modal ───────────────────────────────────────────────────────────────────── */
 .modal-overlay {
   position: fixed;

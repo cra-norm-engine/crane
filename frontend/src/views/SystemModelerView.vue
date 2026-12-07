@@ -8,7 +8,7 @@
         >
           ← Risk assessment
         </RouterLink><div class="title-line">
-          <span class="studio-icon">◇</span><h1>Graphical risk assessment</h1><StatusBadge
+          <span class="studio-icon">◇</span><h1>System risk assessment</h1><StatusBadge
             v-if="assessment"
             :label="assessment.status.replaceAll('_', ' ')"
             :variant="assessment.status==='approved'?'success':assessment.status==='in_review'?'info':'neutral'"
@@ -35,7 +35,7 @@
         </button><button
           v-if="!readonly"
           class="button primary"
-          :disabled="saving || !dirty || !model.components.length"
+          :disabled="saving || !dirty || !model.components.length || scopeIncomplete"
           @click="save"
         >
           {{ saving ? 'Saving…' : 'Save model' }}
@@ -91,14 +91,14 @@
           :aria-current="step===item.key?'step':undefined"
           @click="goStep(item.key)"
         >
-          <span>{{ index+1 }}</span><div><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></div>
+          <span>{{ index+1 }}</span><div><strong>{{ item.label }}</strong></div>
         </button>
       </nav>
       <div class="step-heading">
         <div><h2>{{ stepContent.title }}</h2><p>{{ stepContent.description }}</p></div><button
           v-if="step==='model'"
           class="button primary"
-          :disabled="!model.components.length"
+          :disabled="!model.components.length || scopeIncomplete"
           @click="goStep('analyze')"
         >
           Analyze system →
@@ -109,6 +109,10 @@
         >
           Review risks →
         </button>
+      </div>
+      <div v-if="step==='model' && scopeIncomplete" class="scope-reminder">
+        <span>Start with purpose, product boundary and operating context.</span>
+        <button class="button secondary" @click="openContext">Define system</button>
       </div>
       <div
         class="studio-layout"
@@ -128,7 +132,7 @@
             @import="importProfile"
             @loaded="profiles = $event"
           /><details class="advanced-tools">
-            <summary>Zones, connections and examples</summary><div class="palette-section">
+            <summary>More tools</summary><div class="palette-section">
               <h3>Security architecture</h3><button
                 :draggable="!readonly"
                 :disabled="readonly"
@@ -159,7 +163,7 @@
                 @click="tool = `connect:${kind}`"
               >
                 {{ connectionSymbols[kind] }} {{ kind }} connection
-              </button><p>Select a source and destination asset, or use their connection ports.</p>
+              </button><p>Choose a source, then a destination.</p>
             </div><div class="palette-section">
               <h3>Reference architecture</h3><button
                 :disabled="readonly"
@@ -206,23 +210,14 @@
               >
                 ↷ Redo
               </button><button
-                :disabled="readonly || selection?.type !== 'component'"
-                @click="duplicateAsset"
-              >
-                Duplicate asset
-              </button><button
                 :disabled="readonly"
                 @click="layout"
               >
                 Auto layout
               </button>
             </div><div class="toolbar-group">
-              <button
-                :disabled="analyzing || !model.components.length"
-                @click="goStep('analyze')"
-              >
-                {{ analyzing?'Analyzing…':'Run analysis' }}
-              </button><button @click="showContext=!showContext">
+              <button v-if="!readonly" :disabled="!model.components.length || scopeIncomplete || !assessment.product_release_id" @click="addOwnRisk">Add risk</button>
+              <button @click="selection || !showContext ? openContext() : showContext=false">
                 System details
               </button><select
                 v-model="riskOverlay"
@@ -236,7 +231,12 @@
                   Verified residual risks
                 </option>
               </select><details class="export-menu">
-                <summary>Import / export</summary><div>
+                <summary>More</summary><div><button
+                :disabled="readonly || selection?.type !== 'component'"
+                @click="duplicateAsset"
+              >
+                Duplicate asset
+              </button>
                   <button @click="canvas?.exportSvg()">
                     SVG
                   </button><button @click="exportModel">
@@ -261,7 +261,7 @@
             ref="canvas"
             :model="model"
             :risk-items="risks"
-            :verification-current="!state?.sources_stale&&!analysis?.baseline_changed&&!analysisStale"
+            :verification-current="verificationCurrent"
             :selection="selection"
             :tool="tool"
             :readonly="readonly"
@@ -289,7 +289,7 @@
               @click="highlightedNodes = []; highlightedInterfaces = []"
             >
               Clear highlight
-            </button><span>Ctrl/Cmd + wheel to zoom · arrow keys move selected assets</span>
+            </button><span>Select a component to edit · use ports to connect</span>
           </div>
         </div>
         <SystemModelInspector
@@ -335,13 +335,15 @@
           class="review-panel"
         >
           <div class="review-metrics">
-            <div><strong>{{ risks.length }}</strong><span>System risks</span></div><div><strong>{{ analysis?.coverage?.reviewed??0 }} / {{ analysis?.coverage?.candidates??0 }}</strong><span>Scenarios reviewed</span></div><div><strong>{{ reviewBlockers.length }}</strong><span>Approval gaps</span></div>
+            <div><strong>{{ risks.length }}</strong><span>System risks</span></div><div><strong>{{ analysis?.coverage?.reviewed??0 }} / {{ analysis?.coverage?.candidates??0 }}</strong><span>Scenario decisions</span></div><div><strong>{{ reviewBlockers.length }}</strong><span>Approval gaps</span></div>
           </div><div class="review-top">
-            <h2>Risk register</h2><RouterLink
+            <h2>Risk register</h2>
+            <button v-if="!readonly" class="button secondary" :disabled="scopeIncomplete || !model.components.length || !assessment.product_release_id" @click="select('', '');addOwnRisk()">Add system risk</button>
+            <RouterLink
               class="button primary"
               :to="{name:'risk-assessment-detail',params:{assessmentId}}"
             >
-              Continue evidence and approval →
+              Evidence and approval →
             </RouterLink>
           </div><p
             v-if="dirty"
@@ -360,7 +362,7 @@
                   v-for="risk in reviewedRisks"
                   :key="risk.id"
                 >
-                  <td>{{ risk.title }}<small>{{ risk.system_review?.instance_keys.join(', ') }}</small></td><td>{{ risk.risk_level }}</td><td>{{ risk.residual_risk_level??'Not assessed' }}</td><td>{{ risk.system_review?.controls_verified?'Verified':'Needs evidence' }}</td><td>
+                  <td>{{ risk.title }}<small>{{ risk.system_review?.instance_keys.join(', ') }}</small></td><td>{{ risk.risk_level }}</td><td>{{ !risk.residual_risk_level?'Not assessed':riskVerified(risk)?risk.residual_risk_level:'Unverified' }}</td><td>{{ riskVerified(risk)?'Verified':'Needs evidence' }}</td><td>
                     <button @click="showRiskOnModel(risk)">
                       Show on diagram
                     </button>
@@ -368,7 +370,7 @@
                 </tr>
               </tbody>
             </table><p v-if="!risks.length">
-              Start with suggested risks in Analyze, then assess their likelihood, impact and treatment.
+              Add a system risk or start with suggestions in Analyze.
             </p>
           </div><details class="review-gaps">
             <summary>{{ reviewBlockers.length }} items to resolve before approval</summary><ul>
@@ -396,19 +398,21 @@
       @update:model-value="!$event&&(riskFinding=null)"
     >
       <section class="risk-dialog risk-workspace-dialog">
-        <p class="eyebrow">
+        <p v-if="riskFinding.rule!=='manual'" class="eyebrow">
           {{ riskFinding.rule }} · {{ riskFinding.analysis_version }}
         </p><p>{{ riskFinding.title }}</p>
         <form @submit.prevent="commitRisk">
           <template v-if="riskDialogMode === 'create'">
             <label>Risk title<input
               v-model="riskForm.title"
+              placeholder="e.g. Unauthorised configuration change"
               required
               maxlength="255"
             ></label><label>Threat scenario<textarea
               v-model="riskForm.threat_scenario"
               required
               rows="3"
+              placeholder="What could go wrong, and how?"
             /></label><label>System consequence<textarea
               v-model="riskForm.consequence"
               required
@@ -529,7 +533,7 @@ import { useAuthStore } from '@/stores/auth';
 import type { RiskAssessmentDetailRead } from '@/types/risk-assessment';
 import type { RiskItemRead, RiskLevel } from '@/types/risk-item';
 import type { ArchitectureAnalysis, ArchitectureFinding, ModelPoint, SystemAssessmentState, SystemOptions, VisualComposition } from '@/types/system-risk';
-import { autoLayout, cloneModel, emptyModel, newComponent, normalizeModel, removeElement, sortingStation, uniqueKey } from '@/utils/system-modeler';
+import { autoLayout, cloneModel, emptyModel, hasVerifiedControls, newComponent, normalizeModel, removeElement, sortingStation, uniqueKey } from '@/utils/system-modeler';
 const route = useRoute(), router = useRouter(), auth = useAuthStore();
 const assessmentId = computed(() => String(route.params.assessmentId));
 const assessment = ref<RiskAssessmentDetailRead | null>(null), state = ref<SystemAssessmentState | null>(null);
@@ -539,9 +543,12 @@ const sourceAssessments=ref<import('@/types/risk-assessment').RiskAssessmentRead
 const risks = ref<RiskItemRead[]>([]), analysis = ref<ArchitectureAnalysis | null>(null);
 const canvas = ref<InstanceType<typeof SystemModelCanvas> | null>(null), importFile = ref<HTMLInputElement | null>(null);
 const loading = ref(true), saving = ref(false), error = ref(''), message = ref(''), analyzing = ref(false), analysisError = ref(''), analysisStale = ref(true);
+const verificationCurrent = computed(() => !state.value?.sources_stale && !analysis.value?.sources_changed && !analysis.value?.baseline_changed && !analysisStale.value);
+function riskVerified(risk: RiskItemRead): boolean { return hasVerifiedControls(risk, verificationCurrent.value); }
 const canWrite = computed(() => auth.hasPermission('risk_assessment_write'));
 const readonly = computed(() => !canWrite.value || assessment.value?.status !== 'draft');
 const dirty = computed(() => !loading.value && JSON.stringify(model.value) !== savedText.value);
+const scopeIncomplete = computed(() => [model.value.intended_purpose, model.value.boundary, model.value.deployment_conditions].some(value => typeof value !== 'string' || !value.trim()));
 const selection = ref<{
     type: string;
     key: string;
@@ -568,11 +575,24 @@ const connectionSymbols: Record<string, string> = { data: '→', control: '⇥',
 const focusAsset=ref('');
 function focusSelectedAsset(){const node=model.value.components.find(item=>item.key===focusAsset.value||item.name.toLowerCase()===focusAsset.value.toLowerCase());if(node){select('component',node.key);highlightedNodes.value=[node.key];nextTick(()=>canvas.value?.focusNode(node.key));}}
 const step=ref('model'),showContext=ref(false),reviewQuery=ref(''),blockersShown=ref(25);
-const workflowSteps=[{key:'model',label:'Model',hint:'Components and connections'},{key:'analyze',label:'Analyze',hint:'Reuse risks and explore paths'},{key:'review',label:'Review',hint:'Assess, verify and approve'}];
-const stepContent=computed(()=>step.value==='model'?{title:'Build your system',description:'Add your reusable components, connect them, and select any item to edit its properties.'}:step.value==='analyze'?{title:'Find integration risks',description:'Review component assessment risks and how they may affect connected assets. Every suggestion shows its source and reasoning.'}:{title:'Review the system decision',description:'Check assessed risks and evidence gaps before continuing to independent review.'});
+const workflowSteps=[{key:'model',label:'Model'},{key:'analyze',label:'Analyze'},{key:'review',label:'Review'}];
+const stepContent=computed(()=>step.value==='model'?{title:'Build your system',description:'Define the system → add components → connect and assess.'}:step.value==='analyze'?{title:'Find integration risks',description:'Assess risks and key checks. Select a path to inspect it.'}:{title:'Review the system decision',description:'Resolve evidence gaps, then submit for review.'});
 const reviewBlockers=computed(()=>analysis.value?.coverage?.blockers??state.value?.blockers??[]);
 const reviewedRisks=computed(()=>risks.value.filter(r=>`${r.title} ${r.system_review?.instance_keys.join(' ')}`.toLowerCase().includes(reviewQuery.value.toLowerCase())));
 function goStep(value:string){step.value=value;if(value==='analyze')analyze();nextTick(()=>canvas.value?.fit());}
+function openContext() { selection.value = null; showContext.value = true; step.value = 'model'; }
+function addOwnRisk() {
+    if (readonly.value || scopeIncomplete.value || !assessment.value?.product_release_id || !model.value.components.length) return;
+    const node = selection.value?.type === 'component' ? model.value.components.find(c => c.key === selection.value!.key) : undefined;
+    const edge = selection.value?.type === 'interface' ? model.value.interfaces.find(c => c.key === selection.value!.key) : undefined;
+    const name = (key: string) => model.value.components.find(c => c.key === key)?.name ?? key;
+    openRisk({ key: 'manual', rule: 'manual', analysis_version: 'user-authored', severity: 'info',
+        title: node ? `Risk affecting ${node.name}` : edge ? `Risk on ${name(edge.source)} → ${name(edge.target)}` : 'New system risk',
+        explanation: '', recommendation: '',
+        instance_keys: node ? [node.key] : edge ? [...new Set([edge.source, edge.target])] : model.value.components.map(c => c.key),
+        interface_keys: edge ? [edge.key] : [], zone_keys: [], boundary_keys: [],
+    }, 'create');
+}
 function showRiskOnModel(risk:RiskItemRead){step.value='model';highlight(risk.system_review?.instance_keys??[],risk.system_review?.interface_keys??[]);}
 function reviewGraphRisk(id:string){const risk=risks.value.find(r=>r.id===id);if(risk){step.value='review';reviewQuery.value=risk.title;}}
 const riskOverlay = ref('none');
@@ -590,7 +610,7 @@ const riskMap = computed(() => {
             const linked = risks.value.filter(risk => (type === 'component' ? risk.system_review?.instance_keys : risk.system_review?.interface_keys)?.includes(element.key));
             if (!linked.length)
                 continue;
-            const unresolved = riskOverlay.value === 'residual' && linked.some(risk => !risk.system_review?.controls_verified || !risk.system_review?.verification_revision_ids?.length || !risk.residual_risk_level || state.value?.sources_stale || analysis.value?.baseline_changed || analysisStale.value);
+            const unresolved = riskOverlay.value === 'residual' && linked.some(risk => !riskVerified(risk) || !risk.residual_risk_level);
             const levels = linked.map(risk => riskOverlay.value === 'residual' ? risk.residual_risk_level : risk.risk_level).filter(Boolean) as string[];
             result[`${type}:${element.key}`] = { level: unresolved ? 'unknown' : levels.sort((a, b) => order[b] - order[a])[0] ?? 'unknown', count: linked.length };
         }
@@ -676,6 +696,7 @@ async function load() { loading.value = true; error.value = ''; requestId++; try
     redoStack.value = [];
     beforeEdit = null;
     selection.value = null;
+    showContext.value = scopeIncomplete.value;
     simulationMode.value = null;
     disabledInterfaces.value = [];
     if (s.composition && !s.composition.zones?.length)
@@ -691,7 +712,7 @@ finally {
     scheduleAnalysis();
 } }
 async function save(): Promise<boolean> { if (readonly.value || !assessment.value?.product_release_id)
-    return false; finishEdit(); saving.value = true; error.value = ''; try {
+    return false; if (scopeIncomplete.value) { error.value = 'Define the system purpose, boundary and operating context before saving.'; openContext(); return false; } finishEdit(); saving.value = true; error.value = ''; try {
     const response = await systemRiskService.save(assessmentId.value, model.value, state.value?.digest ?? null);
     state.value = response;
     model.value = normalizeModel(response.composition!);
@@ -716,7 +737,7 @@ function scheduleAnalysis() { if (timer)
 } if (!loading.value && model.value.components.length)
     timer = setTimeout(analyze, 650); }
 async function analyze() { if (loading.value || !model.value.components.length || !assessment.value?.product_release_id)
-    return; const id = ++requestId; const input = cloneModel(model.value); analyzing.value = true; analysisError.value = ''; try {
+    return; if (scopeIncomplete.value) { analysisError.value = 'Define the system purpose, boundary and operating context in Model.'; return; } const id = ++requestId; const input = cloneModel(model.value); analyzing.value = true; analysisError.value = ''; try {
     const response = await systemRiskService.analyze(assessmentId.value, input, simulationMode.value, disabledInterfaces.value);
     if (id !== requestId)
         return;
@@ -762,8 +783,8 @@ catch (e) {
 finally {
     input.value = '';
 } }
-function openRisk(finding: ArchitectureFinding, mode: 'create' | 'link' | 'exclude') { if (readonly.value || analysisStale.value)
-    return; riskFinding.value = finding; riskDialogMode.value = mode; riskError.value = ''; linkedRisk.value = ''; linkReason.value = ''; Object.assign(riskForm, { title: finding.title.slice(0, 255), threat_scenario: finding.explanation, consequence: '', likelihood: '', impact: '', risk_level: '', likelihood_reason: '', mitigation_plan: finding.recommendation }); }
+function openRisk(finding: ArchitectureFinding, mode: 'create' | 'link' | 'exclude') { if (readonly.value || (finding.rule !== 'manual' && analysisStale.value))
+    return; riskFinding.value = finding; riskDialogMode.value = mode; riskError.value = ''; linkedRisk.value = ''; linkReason.value = ''; Object.assign(riskForm, { title: finding.rule === 'manual' ? '' : finding.title.slice(0, 255), threat_scenario: finding.explanation, consequence: '', likelihood: '', impact: '', risk_level: '', likelihood_reason: '', mitigation_plan: finding.recommendation }); }
 async function commitRisk() { if (!riskFinding.value || readonly.value)
     return; riskBusy.value = true; riskError.value = ''; try {
     if ((dirty.value || analysis.value?.sources_changed || state.value?.sources_stale) && !(await save()))
@@ -772,10 +793,16 @@ async function commitRisk() { if (!riskFinding.value || readonly.value)
     let riskId = linkedRisk.value;
     let rationale = linkReason.value;
     if (riskDialogMode.value === 'create') {
-        const created = await riskItemService.create({ risk_assessment_id: assessmentId.value, title: riskForm.title, description: `Analysis suggestion ${finding.rule} (${finding.analysis_version}).${finding.source_assessment_id?` Component assessment ${finding.source_assessment_id}; source risk ${finding.source_risk_id}.`:''}`, threat_scenario: riskForm.threat_scenario, asset_affected: finding.instance_keys.join(', ').slice(0, 255) || 'Whole system', likelihood: riskForm.likelihood as RiskLevel, impact: riskForm.impact as RiskLevel, risk_level: riskForm.risk_level as RiskLevel, mitigation_plan: riskForm.mitigation_plan, status: 'open', system_review: { instance_keys: finding.instance_keys, interface_keys: finding.interface_keys, likelihood_reason: riskForm.likelihood_reason, consequence: riskForm.consequence, residual_reason: 'Not yet assessed; controls require verification.', confidence: 'low', verification_revision_ids: [], controls_verified: false } });
+        const created = await riskItemService.create({ risk_assessment_id: assessmentId.value, title: riskForm.title, description: finding.rule === 'manual' ? 'User-authored system risk scoped to the saved model.' : `Analysis suggestion ${finding.rule} (${finding.analysis_version}).${finding.source_assessment_id?` Component assessment ${finding.source_assessment_id}; source risk ${finding.source_risk_id}.`:''}`, threat_scenario: riskForm.threat_scenario, asset_affected: finding.instance_keys.join(', ').slice(0, 255) || 'Whole system', likelihood: riskForm.likelihood as RiskLevel, impact: riskForm.impact as RiskLevel, risk_level: riskForm.risk_level as RiskLevel, mitigation_plan: riskForm.mitigation_plan, status: 'open', system_review: { instance_keys: finding.instance_keys, interface_keys: finding.interface_keys, likelihood_reason: riskForm.likelihood_reason, consequence: riskForm.consequence, residual_reason: 'Not yet assessed; controls require verification.', confidence: 'low', verification_revision_ids: [], controls_verified: false } });
         riskId = created.id;
         rationale = `${riskForm.likelihood_reason}\nSystem consequence: ${riskForm.consequence}`;
         risks.value = await riskItemService.listByAssessment(assessmentId.value);
+    }
+    if (finding.rule === 'manual') {
+        riskFinding.value = null;
+        message.value = 'Risk saved. Add treatment evidence and assess residual risk before approval.';
+        await analyze();
+        return;
     }
     change(() => { const key = finding.coverage_key??`analysis:${finding.key}`; const review = model.value.coverage.find(r => r.key === key); if (review) {
         review.disposition = riskDialogMode.value === 'exclude' ? 'excluded' : 'assessed';
@@ -824,6 +851,8 @@ onUnmounted(() => { if (timer)
 </script>
 
 <style scoped>
+.scope-reminder{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:16px;border:1px solid var(--color-border);border-radius:8px;font-size:var(--ra-font-body);background:var(--color-surface)}
+
 .model-toolbar input{font:inherit;font-size:var(--ra-font-body);padding:8px 10px;width:150px;min-width:100px;border:1px solid var(--color-border,#dce3ed);border-radius:6px;background:var(--color-surface,white);color:inherit}.studio .toolbar-group{align-items:center;flex-wrap:wrap}.studio .toolbar-group button{font-size:var(--ra-font-control);padding:8px 10px}
 
 .export-menu{position:relative;font-size:var(--ra-font-control)}.export-menu summary{cursor:pointer;padding:7px 8px;border:1px solid var(--color-border,#dce3ed);border-radius:5px}.export-menu>div{position:absolute;top:34px;right:0;display:flex;flex-direction:column;gap:6px;min-width:120px;padding:10px;background:var(--color-surface,white);border:1px solid var(--color-border,#dce3ed);border-radius:8px;z-index:5;box-shadow:0 10px 24px #0f172a15}
