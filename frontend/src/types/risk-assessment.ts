@@ -1,3 +1,5 @@
+import type { RiskWorkflowRecord } from "@/types/risk-workflow";
+import type { SystemComposition } from "@/types/system-risk";
 // CRANE — CRA Norm Engine
 // Copyright (C) 2026 Ali Mohammad Hosseini
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -51,6 +53,9 @@ export interface EvidenceItemSummaryRead {
 }
 
 export interface RiskAssessmentRead {
+  workflow_json?: RiskWorkflowRecord | null;
+  workflow_digest?: string | null;
+  composition_json?: SystemComposition | null;
   id: string;
   product_id: string;
   product_release_id: string | null;
@@ -87,6 +92,8 @@ export interface RiskAssessmentCreate {
 }
 
 export interface RiskAssessmentUpdate {
+  workflow_json?: RiskWorkflowRecord | null;
+  workflow_expected_digest?: string | null;
   product_release_id?: string | null;
   title?: string;
   user_version?: string | null;

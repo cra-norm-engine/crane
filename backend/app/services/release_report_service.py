@@ -250,6 +250,7 @@ class ReleaseReportService:
             "composition": (latest.approval_snapshot_json or {}).get("composition"),
             "assessment_id": str(latest.id),
             "methodology": latest.methodology,
+            "workflow_json": (latest.approval_snapshot_json or {}).get("workflow_json"),
             "summary": latest.summary,
             "status": _fmt_status(str(latest.status)),
             "approved_by": approver.email if approver else None,

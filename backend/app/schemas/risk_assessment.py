@@ -13,10 +13,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.schemas.common import TimestampedRead
+from app.schemas.risk_workflow import RiskWorkflow, workflow_digest
 from app.models.enums import EvidenceType, RiskAssessmentStatus
 from app.schemas.risk_item import RiskItemRead
 from app.schemas.requirement_mapping import RequirementMappingRead
 class RiskAssessmentBase(BaseModel):
+    workflow_json: RiskWorkflow | None = None
     product_id: UUID
     product_release_id: UUID | None = None
     title: str = Field(min_length=1, max_length=255)
@@ -33,6 +35,8 @@ class RiskAssessmentCreate(RiskAssessmentBase):
 
 
 class RiskAssessmentUpdate(BaseModel):
+    workflow_json: RiskWorkflow | None = None
+    workflow_expected_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     user_version: str | None = Field(default=None, max_length=100)
     product_release_id: UUID | None = None
     title: str | None = Field(default=None, min_length=1, max_length=255)
@@ -72,6 +76,11 @@ class RiskAssessmentRead(RiskAssessmentBase, TimestampedRead):
     # Approval workflow — populated after submit/review cycle.
     reviewer_user_id: UUID | None = None
     rejection_reason: str | None = None
+
+    @computed_field
+    @property
+    def workflow_digest(self) -> str | None:
+        return workflow_digest(self.workflow_json)
 
     @computed_field  # type: ignore
     @property

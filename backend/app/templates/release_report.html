@@ -314,6 +314,15 @@
     <tr><td class="k">Approved by / date</td><td>{{ v(risk.approved_by) }} · {{ risk.approved_at }}</td></tr>
     <tr><td class="k">Risk items modelled</td><td>{{ risk.item_count }}</td></tr>
   </table>
+  {% if risk.workflow_json %}
+  <h3>Risk management process record</h3>
+  <table class="kv">
+  {% for key, label in [('foreseeable_use', 'Foreseeable use'), ('users', 'Users'), ('functions', 'Functions and dependencies'), ('likelihood_scale', 'Likelihood scale'), ('impact_scale', 'Impact scale'), ('risk_method', 'Rating method'), ('acceptance_criteria', 'Acceptance criteria'), ('aggregate_risk_method', 'Combined risk method'), ('aggregate_risk_conclusion', 'Overall acceptance conclusion'), ('communication_audience', 'Stakeholders'), ('communication_instructions', 'Risk instructions'), ('communication_assumptions', 'Assumptions and responsibilities'), ('communication_evidence', 'Delivery evidence'), ('review_frequency', 'Review frequency'), ('review_rationale', 'Review rationale'), ('next_review_on', 'Next review'), ('review_triggers', 'Review triggers'), ('review_record', 'Review record')] %}
+  {% if risk.workflow_json.get(key) %}<tr><td class="k">{{ label }}</td><td>{{ risk.workflow_json[key] }}</td></tr>{% endif %}
+  {% endfor %}
+  </table>
+  {% if risk.workflow_json.assets %}<table class="req"><thead><tr><th>Asset</th><th>Security objectives</th></tr></thead><tbody>{% for asset in risk.workflow_json.assets %}<tr><td>{{ asset.name }}</td><td>{{ asset.objectives }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% endif %}
   {% if risk.composition %}
   <h3>System integration assessment</h3>
   <p>{{ risk.composition.intended_purpose }}</p>

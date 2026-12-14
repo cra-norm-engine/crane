@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.services.system_risk_service import lock_assessment
 from app.core.audit import snapshot_model
 from app.models.audit_log_event import AuditLogEvent
-from app.models.enums import AuditActionType, AuditStatus, EntityType
+from app.models.enums import RiskItemStatus, AuditActionType, AuditStatus, EntityType
 from app.models.risk_item import RiskItem
 from app.repositories.risk_item_repository import RiskItemRepository
 from app.schemas.risk_item import RiskItemCreate, RiskItemUpdate
@@ -97,6 +97,12 @@ class RiskItemService:
         update_data = payload.model_dump(exclude_unset=True)
         if payload.system_review is not None:
             update_data["system_review"] = payload.system_review.model_dump(mode="json")
+
+        review_inputs = {"description", "threat_scenario", "asset_affected", "likelihood", "impact", "risk_level", "mitigation_plan"}
+        if risk_item.system_review and any(field in update_data and update_data[field] != getattr(risk_item, field) for field in review_inputs):
+            update_data["system_review"] = {**(update_data.get("system_review") or risk_item.system_review), "controls_verified": False}
+            update_data["residual_risk_level"] = None
+            update_data["status"] = RiskItemStatus.open
 
         for field_name, value in update_data.items():
             setattr(risk_item, field_name, value)

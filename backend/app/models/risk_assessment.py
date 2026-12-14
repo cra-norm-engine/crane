@@ -79,6 +79,7 @@ class RiskAssessment(UUIDTimestampMixin, Base):
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     contributors_json: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    workflow_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     composition_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     composition_sources_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     approval_snapshot_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

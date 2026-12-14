@@ -52,12 +52,12 @@
         <div class="form-row">
           <label class="field">
             <span class="field-label">Methodology</span>
-            <input v-model="editForm.methodology" class="input" type="text" />
+            <textarea id="assessment-method-input" v-model="editForm.methodology" class="textarea" rows="4" placeholder="Name the method. Define scales and acceptance criteria in the workflow." />
           </label>
 
           <label class="field">
             <span class="field-label">Product Release</span>
-            <input v-model="editForm.product_release_id" class="input" type="text" placeholder="Optional ID" />
+            <select id="assessment-release-input" v-model="editForm.product_release_id" class="select"><option value="">No release linked</option><option v-if="editForm.product_release_id && !productReleases.some(release => release.id === editForm.product_release_id)" :value="editForm.product_release_id">Current release</option><option v-for="release in productReleases" :key="release.id" :value="release.id">{{ release.display_version }}</option></select>
           </label>
         </div>
 
@@ -157,7 +157,7 @@
       <div class="header-actions">
         <button class="button secondary" type="button" @click="startGuide"><span aria-hidden="true">?</span> Guide</button>
         <button class="button secondary" type="button" @click="goBack">← Back</button>
-        <button class="button" type="button" @click="loadAssessment" :disabled="loading">
+        <button class="button" type="button" @click="refreshWorkflow" :disabled="loading">
           {{ loading ? "Refreshing…" : "Refresh" }}
         </button>
       </div>
@@ -222,7 +222,7 @@
           </div>
 
         </div>
-        <details class="assessment-details">
+        <details id="assessment-methodology" class="assessment-details">
           <summary>Assessment details</summary>
           <div class="overview-grid">
           <div class="overview-card">
@@ -287,6 +287,8 @@
         </div>
       </div>
 
+      <RiskAssessmentWorkflow :key="assessment.id" :assessment="assessment" :risks="riskItemsLoading || riskItemsError ? null : riskItems" :system="workflowSystem" :matrix="workflowMatrix" :load-error="workflowLoadError" @open-tool="openWorkflowTool" @saved="refreshWorkflow" @refresh="refreshWorkflow" @edit-risk="editRisk" @verify-risk="openRiskVerification" @draft-scenario="draftSystemScenario" />
+
       <section class="panel diagram-entry">
         <div>
           <h2>System diagram</h2>
@@ -295,20 +297,23 @@
         <RouterLink class="button" :to="{name: 'system-modeler', params: {assessmentId}}">Open diagram →</RouterLink>
         <RouterLink class="button secondary" :to="{name:'component-library',query:{assessment:assessmentId}}">Save as component</RouterLink>
       </section>
-      <SystemRiskAssessment :assessment="assessment" :risks="riskItems" @changed="loadRiskItems" @draft-scenario="draftSystemScenario" />
+      <div id="assessment-system-review" tabindex="-1">
+        <SystemRiskAssessment :assessment="assessment" :risks="riskItems" @changed="loadRiskItems" @draft-scenario="draftSystemScenario" />
+      </div>
 
-      <section class="panel" data-guide="risk-items">
+      <section id="assessment-risk-register" class="panel" data-guide="risk-items" tabindex="-1">
         <div class="panel-header">
           <h2>Risk register</h2>
           <div class="risk-items-actions">
             <span class="count-badge">{{ riskItems.length }}</span>
-            <button class="button" type="button" :disabled="assessment.status !== 'draft'" @click="showRiskItemForm = !showRiskItemForm">
+            <button class="button" type="button" :disabled="assessment.status !== 'draft'" @click="resetRiskForm(); showRiskItemForm = !showRiskItemForm">
               {{ showRiskItemForm ? "Close" : "Add risk" }}
             </button>
           </div>
         </div>
 
         <div v-if="showRiskItemForm" class="editor-block">
+          <h3>{{ editingRiskId ? "Edit risk" : "New risk scenario" }}</h3>
           <form class="form-grid" @submit.prevent="createRiskItem">
             <label class="field">
               <span class="field-label">Title</span>
@@ -378,7 +383,7 @@
 
             <label class="field field-full">
               <span class="field-label">Threat Scenario</span>
-              <textarea v-model="riskItemForm.threat_scenario" class="textarea" rows="3" required />
+              <textarea v-model="riskItemForm.threat_scenario" class="textarea" rows="3" required placeholder="Describe the threat actor/action, compromised objective and cause." />
             </label>
 
             <label class="field field-full">
@@ -388,7 +393,7 @@
 
             <div class="form-actions field-full">
               <button class="button" type="submit" :disabled="creatingRiskItem">
-                {{ creatingRiskItem ? "Saving..." : "Create Risk Item" }}
+                {{ creatingRiskItem ? "Saving..." : editingRiskId ? "Save risk changes" : "Create Risk Item" }}
               </button>
             </div>
           </form>
@@ -455,10 +460,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import RiskAssessmentWorkflow from "@/components/RiskAssessmentWorkflow.vue";
 import SystemRiskAssessment from "@/components/SystemRiskAssessment.vue";
+import { systemRiskService } from '@/services/system-risk-service';
+import { requirementMappingService } from '@/services/requirement-mapping-service';
+import type { SystemAssessmentState } from '@/types/system-risk';
+import type { ProductRequirementMatrixRowRead } from '@/types/requirement-mapping';
 import type { Candidate } from "@/types/system-risk";
 import AssigneeSelector from "@/components/AssigneeSelector.vue";
 import { userService, type UserSummary } from "@/services/user-service";
@@ -466,6 +476,7 @@ import { productService } from "@/services/product-service";
 import { productReleaseService } from "@/services/product-release-service";
 import { riskAssessmentService } from "@/services/risk-assessment-service";
 import { riskItemService } from "@/services/risk-item-service";
+import type { ProductReleaseRead } from "@/types/release-gate";
 import type { ProductSummaryRead } from "@/types/product";
 import type {
   RiskAssessmentDetailRead,
@@ -477,19 +488,52 @@ import type { RiskItemCreate, RiskItemRead, RiskItemStatus, RiskLevel } from "@/
 
 const route = useRoute();
 const router = useRouter();
+async function openWorkflowTool(tool: 'methodology' | 'register' | 'review' | 'edit-assessment' | 'edit-methodology' | 'link-release' | 'add-risk' | 'duplicate' | 'setup'): Promise<void> {
+  if (tool === 'edit-assessment' || tool === 'edit-methodology' || tool === 'link-release') {
+    if (assessment.value?.status !== 'draft') return;
+    syncEditForm(); showEditModal.value = true; await nextTick();
+    document.querySelector<HTMLElement>(tool === 'edit-methodology' ? '#assessment-method-input' : tool === 'link-release' ? '#assessment-release-input' : '.modal-form input')?.focus(); return;
+  }
+  if (tool === 'duplicate') { showDuplicateModal.value = true; return; }
+  if (tool === 'add-risk') { if (assessment.value?.status !== 'draft') return; resetRiskForm(); showRiskItemForm.value = true; await nextTick(); }
+  if (tool === 'setup') { const setup = document.querySelector<HTMLDetailsElement>('#assessment-system-review .setup-details'); if (setup) setup.open = true; }
+  const id = { setup: 'assessment-system-review', 'add-risk': 'assessment-risk-register', methodology: 'assessment-methodology', register: 'assessment-risk-register', review: 'assessment-system-review' }[tool];
+  const target = document.getElementById(id);
+  if (!target) return;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+  target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+  (target.querySelector('summary') ?? target).focus();
+}
 function startGuide(): void { window.dispatchEvent(new Event("crane-guide-start")); }
 
 const assessment = ref<RiskAssessmentDetailRead | null>(null);
 const riskItems = ref<RiskItemRead[]>([]);
+const riskItemsError = ref(false);
+const workflowSystem = ref<SystemAssessmentState | null>(null);
+const workflowMatrix = ref<ProductRequirementMatrixRowRead[] | null>(null);
+const workflowLoadError = ref('');
+async function loadWorkflowInputs(): Promise<void> {
+  const current = assessment.value; if (!current) return;
+  workflowSystem.value = null; workflowMatrix.value = null; workflowLoadError.value = '';
+  const results = await Promise.allSettled([systemRiskService.get(current.id), current.product_release_id ? requirementMappingService.releaseMatrix(current.product_release_id) : Promise.resolve(null)]);
+  if (assessment.value?.id !== current.id) return;
+  if (results[0].status === 'fulfilled') workflowSystem.value = results[0].value;
+  if (results[1].status === 'fulfilled') workflowMatrix.value = results[1].value;
+  if (results.some(result => result.status === 'rejected')) workflowLoadError.value = 'Some saved inputs could not be loaded. Refresh before making review decisions.';
+}
+async function refreshWorkflow(): Promise<void> { await loadAssessment(); await loadRiskItems(); }
+
 const users = ref<UserSummary[]>([]);
 const products = ref<ProductSummaryRead[]>([]);
 const productRelease = ref<any>(null);
+const productReleases = ref<ProductReleaseRead[]>([]);
 const loading = ref(false);
 const riskItemsLoading = ref(false);
 const savingAssessment = ref(false);
 const approvingAssessment = ref(false);
 const duplicatingAssessment = ref(false);
 const creatingRiskItem = ref(false);
+const editingRiskId = ref<string | null>(null);
 const deletingAssessment = ref(false);
 const deletingRiskItemId = ref<string | null>(null);
 const showRiskItemForm = ref(false);
@@ -572,7 +616,26 @@ function getProductName(productId: string | null | undefined): string {
   return "name" in product && product.name ? product.name : product.id;
 }
 
+function resetRiskForm(): void {
+  editingRiskId.value = null;
+  Object.assign(riskItemForm, { title: '', description: '', threat_scenario: '', asset_affected: '', likelihood: '', impact: '', risk_level: '', mitigation_plan: '', residual_risk_level: '', status: 'open', owner_user_id: '' });
+}
+async function editRisk(id: string): Promise<void> {
+  if (assessment.value?.status !== 'draft') return;
+  const risk = riskItems.value.find(item => item.id === id); if (!risk) return;
+  editingRiskId.value = id;
+  Object.assign(riskItemForm, { title: risk.title, description: risk.description, threat_scenario: risk.threat_scenario, asset_affected: risk.asset_affected, likelihood: risk.likelihood, impact: risk.impact, risk_level: risk.risk_level, mitigation_plan: risk.mitigation_plan, residual_risk_level: risk.residual_risk_level ?? '', status: risk.status, owner_user_id: risk.owner_user_id ?? '' });
+  showRiskItemForm.value = true; await nextTick();
+  await openWorkflowTool('register'); document.querySelector<HTMLElement>('#assessment-risk-register .form-grid input')?.focus();
+}
+async function openRiskVerification(id: string): Promise<void> {
+  await openWorkflowTool('review');
+  const detail = Array.from(document.querySelectorAll<HTMLDetailsElement>('[data-risk-verification]')).find(item => item.dataset.riskVerification === id);
+  if (detail) { detail.open = true; detail.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); detail.querySelector('summary')?.focus(); }
+}
+
 function draftSystemScenario(candidate: Candidate): void {
+  resetRiskForm();
   riskItemForm.title = candidate.title.slice(0, 255);
   riskItemForm.description = `Integration scenario suggested by ${candidate.rule_version}. Assess likelihood and impact in this system.`;
   riskItemForm.threat_scenario = candidate.scenario;
@@ -584,6 +647,7 @@ function draftSystemScenario(candidate: Candidate): void {
   riskItemForm.residual_risk_level = "";
   riskItemForm.status = "open";
   showRiskItemForm.value = true;
+  nextTick(() => openWorkflowTool('register'));
 }
 
 async function reviewAction(action: "submit" | "reject"): Promise<void> {
@@ -639,6 +703,7 @@ async function loadAssessment(): Promise<void> {
   try {
     assessment.value = await riskAssessmentService.get(assessmentId.value);
     syncEditForm();
+    productReleases.value = await productReleaseService.list(assessment.value.product_id);
     // Load product release if linked
     if (assessment.value?.product_release_id) {
       await loadProductRelease(assessment.value.product_release_id);
@@ -651,15 +716,17 @@ async function loadAssessment(): Promise<void> {
 }
 
 async function loadRiskItems(): Promise<void> {
-  riskItemsLoading.value = true;
+  riskItemsLoading.value = true; riskItemsError.value = false;
 
   try {
     riskItems.value = await riskItemService.listByAssessment(assessmentId.value);
   } catch (error: any) {
+    riskItemsError.value = true;
     errorMessage.value = error?.message ?? "Failed to load risk items.";
   } finally {
     riskItemsLoading.value = false;
   }
+  await loadWorkflowInputs();
 }
 
 async function updateAssessment(): Promise<void> {
@@ -680,6 +747,8 @@ async function updateAssessment(): Promise<void> {
 
     await riskAssessmentService.update(assessmentId.value, payload);
     successMessage.value = "Assessment updated.";
+    showEditModal.value = false;
+    await loadWorkflowInputs();
     await loadAssessment();
   } catch (error: any) {
     errorMessage.value = error?.message ?? "Failed to update assessment.";
@@ -742,8 +811,7 @@ async function createRiskItem(): Promise<void> {
   successMessage.value = "";
 
   try {
-    const payload: RiskItemCreate = {
-      risk_assessment_id: assessmentId.value,
+    const fields = {
       title: riskItemForm.title.trim(),
       description: riskItemForm.description.trim(),
       threat_scenario: riskItemForm.threat_scenario.trim(),
@@ -757,9 +825,11 @@ async function createRiskItem(): Promise<void> {
       owner_user_id: normalizeOptional(riskItemForm.owner_user_id),
     };
 
-    await riskItemService.create(payload);
+    if (editingRiskId.value) await riskItemService.update(editingRiskId.value, fields);
+    else await riskItemService.create({ risk_assessment_id: assessmentId.value, ...fields });
 
-    successMessage.value = "Risk item created.";
+    successMessage.value = editingRiskId.value ? 'Risk item updated.' : 'Risk item created.';
+    editingRiskId.value = null;
     showRiskItemForm.value = false;
 
     riskItemForm.title = "";
@@ -777,7 +847,7 @@ async function createRiskItem(): Promise<void> {
     await loadAssessment();
     await loadRiskItems();
   } catch (error: any) {
-    errorMessage.value = error?.message ?? "Failed to create risk item.";
+    errorMessage.value = error?.message ?? "Could not save the risk item.";
   } finally {
     creatingRiskItem.value = false;
   }

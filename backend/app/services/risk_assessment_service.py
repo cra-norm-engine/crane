@@ -30,6 +30,7 @@ from app.repositories.product_repository import ProductRepository
 from app.repositories.risk_assessment_repository import RiskAssessmentRepository
 from app.repositories.risk_item_repository import RiskItemRepository
 from app.repositories.user_repository import UserRepository
+from app.schemas.risk_workflow import RiskWorkflow, workflow_digest
 from app.schemas.risk_assessment import (
     RiskAssessmentApproveRequest,
     RiskAssessmentCreate,
@@ -118,6 +119,7 @@ class RiskAssessmentService:
             system_version=next_system_version,
             status=payload.status,
             methodology=payload.methodology,
+            workflow_json=payload.workflow_json.model_dump(mode="json") if payload.workflow_json else None,
             summary=payload.summary,
             owner_user_id=payload.owner_user_id,
             author_user_id=actor_user_id,
@@ -170,6 +172,11 @@ class RiskAssessmentService:
         assessment = lock_assessment(self.db, assessment_id, draft=True, actor_id=actor_user_id)
         before = self._assessment_snapshot(assessment)
         updates = payload.model_dump(exclude_unset=True)
+        if payload.workflow_json is not None and "workflow_json" in updates:
+            updates["workflow_json"] = payload.workflow_json.model_dump(mode="json")
+        expected_workflow = updates.pop("workflow_expected_digest", None)
+        if "workflow_json" in updates and expected_workflow != workflow_digest(assessment.workflow_json):
+            raise ConflictException("Workflow records changed. Reload the assessment before saving; your edits have not been saved.")
         if set(updates) & {"status", "approved_at", "reviewer_user_id", "rejection_reason"}:
             raise ConflictException("Use the submit, approve or reject action to change review state.")
 
@@ -188,6 +195,26 @@ class RiskAssessmentService:
         # system_version is immutable and cannot be updated from the client
         if "system_version" in updates:
             raise ConflictException("system_version cannot be updated; it is auto-generated and immutable")
+
+        reopened_risk_ids = []
+        if "workflow_json" in updates:
+            previous = RiskWorkflow.model_validate(assessment.workflow_json or {}).model_dump(mode="json")
+            proposed = updates["workflow_json"] or RiskWorkflow().model_dump(mode="json")
+            upstream = {"foreseeable_use", "users", "functions", "likelihood_scale", "impact_scale", "risk_method", "acceptance_criteria", "aggregate_risk_method", "assets"}
+            if any(previous[field] != proposed[field] for field in upstream):
+                for field in ("aggregate_risk_conclusion", "communication_evidence", "review_record"):
+                    if proposed[field] == previous[field]:
+                        proposed[field] = ""
+                if assessment.composition_json:
+                    composition = deepcopy(assessment.composition_json)
+                    composition.update(coverage=[], inventory_reviewed=False, interfaces_reviewed=False, residual_conclusion="")
+                    assessment.composition_json = composition
+                for risk in assessment.risk_items:
+                    reopened_risk_ids.append(str(risk.id))
+                    if risk.system_review:
+                        risk.system_review = {**risk.system_review, "controls_verified": False}
+                    risk.residual_risk_level = None
+                    risk.status = "open"
 
         for field_name, value in updates.items():
             setattr(assessment, field_name, value)
@@ -220,6 +247,7 @@ class RiskAssessmentService:
                     "before": before,
                     "after": self._assessment_snapshot(assessment),
                     "updated_fields": sorted(updates.keys()),
+                    "reopened_risk_ids": reopened_risk_ids,
                 },
             )
 
@@ -433,9 +461,14 @@ class RiskAssessmentService:
             author_user_id=actor_user_id,
             contributors_json=[str(actor_user_id)] if actor_user_id else [],
             composition_json=deepcopy(source.composition_json),
+            workflow_json=deepcopy(source.workflow_json),
             composition_sources_json=None,
             approved_at=duplicate_approved_at,
         )
+
+        if duplicate.workflow_json:
+            for field in ("aggregate_risk_conclusion", "communication_evidence", "review_record"):
+                duplicate.workflow_json[field] = ""
 
         copied_risk_items = 0
         copied_requirement_mappings = 0
@@ -583,6 +616,7 @@ class RiskAssessmentService:
     def _assessment_snapshot(self, assessment: RiskAssessment) -> dict[str, Any]:
         # Include approval-workflow fields so before/after diffs capture reviewer changes.
         return {
+            "workflow_digest": workflow_digest(assessment.workflow_json),
             "composition_digest": digest(assessment.composition_json) if assessment.composition_json else None,
             "approval_snapshot_digest": digest(assessment.approval_snapshot_json) if assessment.approval_snapshot_json else None,
             "id": str(assessment.id),

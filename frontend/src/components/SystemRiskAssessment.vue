@@ -350,7 +350,7 @@
               :key="risk.id"
               class="entry"
             >
-              <details><summary>{{ risk.title }}</summary>
+              <details :data-risk-verification="risk.id"><summary>{{ risk.title }}</summary>
               <div
                 v-if="riskReviews[risk.id]"
                 class="grid"
