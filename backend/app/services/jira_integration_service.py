@@ -9,6 +9,12 @@ from urllib.parse import urlencode
 from uuid import UUID
 
 import httpx
+import jwt
+from cryptography.fernet import Fernet, InvalidToken
+from jwt.exceptions import PyJWTError
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
 from app.core.audit import create_audit_event
 from app.core.config import settings
 from app.core.exceptions import (
@@ -30,10 +36,6 @@ from app.models.user import User
 from app.schemas.jira_integration import JiraConnectionUpdate, JiraUserMappingWrite
 from app.schemas.my_tasks import ManualTaskUpdate
 from app.services.manual_task_service import ManualTaskService
-from cryptography.fernet import Fernet, InvalidToken
-from jose import JWTError, jwt
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
 
 _ATLASSIAN_AUTHORIZE = "https://auth.atlassian.com/authorize"
 _ATLASSIAN_TOKEN = "https://auth.atlassian.com/oauth/token"
@@ -72,9 +74,9 @@ class JiraIntegrationService:
         try:
             claims = jwt.decode(state, settings.secret_key, algorithms=["HS256"])
             if claims.get("type") != "jira_oauth":
-                raise JWTError("wrong state type")
+                raise PyJWTError("wrong state type")
             actor_id = UUID(claims["sub"])
-        except (JWTError, KeyError, ValueError) as exc:
+        except (PyJWTError, KeyError, ValueError) as exc:
             raise ValidationException("Invalid or expired Jira OAuth state") from exc
         actor = self.db.get(User, actor_id)
         if actor is None or not actor.is_active:
@@ -524,8 +526,9 @@ def verify_forge_token(token: str) -> dict:
         header = jwt.get_unverified_header(token)
         jwks = _forge_jwks()
         key = next(item for item in jwks["keys"] if item.get("kid") == header.get("kid"))
-        return jwt.decode(token, key, algorithms=["RS256"], audience=settings.jira_forge_app_id, issuer=_FORGE_ISSUER, options={"verify_at_hash": False})
-    except (JWTError, KeyError, StopIteration, httpx.HTTPError) as exc:
+        public_key = jwt.PyJWK.from_dict(key, algorithm="RS256").key
+        return jwt.decode(token, public_key, algorithms=["RS256"], audience=settings.jira_forge_app_id, issuer=_FORGE_ISSUER)
+    except (PyJWTError, KeyError, StopIteration, httpx.HTTPError) as exc:
         raise AppException("Invalid Forge invocation token", 401, "INVALID_FORGE_TOKEN") from exc
 
 

@@ -5,14 +5,20 @@ from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+
 from app.core.config import settings
+from app.core.exceptions import AppException, ValidationException
+from app.services import jira_integration_service
 from app.services.jira_integration_service import (
     JiraIntegrationService,
     adf_to_text,
     jira_error_detail,
     text_to_adf,
+    verify_forge_token,
 )
-from jose import jwt
 
 
 def test_adf_plain_text_round_trip() -> None:
@@ -54,3 +60,37 @@ def test_jira_error_detail_exposes_field_validation_without_request_data() -> No
         json={"errorMessages": ["Project is required"], "errors": {"assignee": "Cannot assign"}},
     )
     assert jira_error_detail(response) == "Project is required; assignee: Cannot assign"
+
+
+@pytest.mark.parametrize("state", ["invalid", jwt.encode({"sub": "user", "exp": 1}, "x" * 32, algorithm="HS256")])
+def test_invalid_oauth_state_is_validation_error(state) -> None:
+    with pytest.raises(ValidationException, match="Invalid or expired Jira OAuth state"):
+        JiraIntegrationService(None).complete_oauth("unused-code", state)
+
+
+@pytest.fixture
+def forge_signing_key(monkeypatch):
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_jwk = jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key(), as_dict=True)
+    public_jwk["kid"] = "test-key"
+    monkeypatch.setattr(settings, "jira_forge_app_id", "test-forge-app")
+    monkeypatch.setattr(jira_integration_service, "_forge_jwks", lambda: {"keys": [public_jwk]})
+    return private_key
+
+
+def test_forge_token_verifies_using_jwk(forge_signing_key) -> None:
+    token = jwt.encode(
+        {"aud": "test-forge-app", "iss": "forge/invocation-token", "sub": "invocation"},
+        forge_signing_key, algorithm="RS256", headers={"kid": "test-key"},
+    )
+    assert verify_forge_token(token)["sub"] == "invocation"
+
+
+@pytest.mark.parametrize("claim,value", [("aud", "other-app"), ("iss", "other-issuer"), ("exp", 1)])
+def test_forge_token_rejects_invalid_claims(forge_signing_key, claim, value) -> None:
+    claims = {"aud": "test-forge-app", "iss": "forge/invocation-token", claim: value}
+    token = jwt.encode(claims, forge_signing_key, algorithm="RS256", headers={"kid": "test-key"})
+    with pytest.raises(AppException) as exc:
+        verify_forge_token(token)
+    assert exc.value.status_code == 401
+    assert exc.value.code == "INVALID_FORGE_TOKEN"

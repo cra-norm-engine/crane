@@ -1,7 +1,7 @@
 alembic==1.14.1
 APScheduler==3.11.0
-jinja2==3.1.4
-weasyprint==69.0
+jinja2==3.1.6
+weasyprint==70.0
 segno==1.6.1
 bleach==6.2.0
 ldap3==2.9.1
@@ -13,8 +13,8 @@ bcrypt==4.0.1
 psycopg[binary]==3.2.5
 pydantic==2.10.6
 pydantic-settings==2.7.1
-python-jose[cryptography]==3.3.0
-python-multipart==0.0.20
+PyJWT[crypto]==2.15.1
+python-multipart==0.0.37
 SQLAlchemy==2.0.38
 uvicorn[standard]==0.34.0
 pytest==8.3.4
